@@ -1088,5 +1088,6 @@
   "documents.sidebar.ready": "ready for review",
   "documents.editor.placeholder": "Start writing…",
   "documents.editor.text": "Document text",
-  "sidebar.railLabel": "Pages"
+  "sidebar.railLabel": "Pages",
+  "appearance.sidebarTasks": "Show tasks in the sidebar"
 }

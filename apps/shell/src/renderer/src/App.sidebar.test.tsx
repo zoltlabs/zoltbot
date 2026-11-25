@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-lib
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { BOTS, setUpAppTest } from "./app-test-harness";
+import { setSidebarTasks } from "./components/sidebar/sidebar-tasks";
 import { ToastRegion } from "./kit";
 
 const unreadBots = () => [
@@ -82,5 +83,35 @@ describe("sidebar sort, filter and unread", () => {
     fireEvent.click(await screen.findByRole("menuitemradio", { name: "Name" }));
     await waitFor(() => expect(within(nav).queryByText("Unread")).not.toBeInTheDocument());
     expect(window.localStorage.getItem("zoltbot.sidebar.sort")).toBe("name");
+  });
+
+  it("lists agents only until task chats are turned on, and search still finds them", async () => {
+    const taskChat = {
+      ...BOTS[1],
+      id: "task-chat",
+      name: "Landing page",
+      kind: "task",
+      companyRole: "employee" as const,
+    };
+    vi.mocked(window.openbot.agent.listBots).mockResolvedValue([...BOTS, taskChat]);
+    const nav = await sidebar();
+    const list = within(nav).getByRole("navigation", { name: "Bot list" });
+    await waitFor(() => expect(within(list).getByText("Sales Outbound")).toBeInTheDocument());
+    expect(within(list).queryByText("Landing page")).not.toBeInTheDocument();
+
+    await fireEvent.input(within(nav).getByRole("searchbox", { name: "Search chats" }), {
+      target: { value: "landing" },
+    });
+    expect(await within(list).findByText("Landing page")).toBeInTheDocument();
+    await fireEvent.input(within(nav).getByRole("searchbox", { name: "Search chats" }), {
+      target: { value: "" },
+    });
+
+    setSidebarTasks(true);
+    try {
+      expect(await within(list).findByText("Landing page")).toBeInTheDocument();
+    } finally {
+      setSidebarTasks(false);
+    }
   });
 });

@@ -11,9 +11,11 @@ import {
   type TextSizePreference,
   type ThemePreference,
 } from "../../../shared/preferences";
+import { setSidebarTasks, sidebarTasks } from "../components/sidebar/sidebar-tasks";
 import { LANGUAGE_NAMES, t } from "../i18n";
 import { chooseLanguage, languagePreference } from "../i18n/language";
 import { Dialog, type MenuItem, Select, SettingsRow, Stack } from "../kit";
+import { Switch } from "../sounds/SoundsEntry";
 import { appearance, setAppearance } from "./appearance";
 
 function AppearanceIcon() {
@@ -119,6 +121,12 @@ export function AppearanceDialog(props: { onClose: () => void }) {
             />
           )}
         </For>
+        <SettingsRow
+          label={t("appearance.sidebarTasks")}
+          control={(id) => (
+            <Switch id={id} on={sidebarTasks()} flip={() => setSidebarTasks(!sidebarTasks())} />
+          )}
+        />
       </Stack>
     </Dialog>
   );

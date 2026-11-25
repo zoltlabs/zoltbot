@@ -69,7 +69,14 @@ test("tasks page groups work, shows the running limit and reviews tasks", async 
     await expect(group(/^Running/).getByText("Write the changelog")).toBeVisible();
     await expect(group(/^Running/).getByText("Draft the announcement")).toBeVisible();
     await expect(group(/^Queued/).getByText("Queued · at limit")).toBeVisible();
+    // Task chats stay out of the sidebar until the owner shows them under Appearance.
     const sidebar = page.getByRole("complementary", { name: "Bot navigation" });
+    await expect(sidebar.getByRole("button", { name: /First.*2 running/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Open account menu" }).click();
+    await page.getByRole("menu").getByRole("menuitem", { name: "Appearance" }).click();
+    const appearance = page.getByRole("dialog", { name: "Appearance" });
+    await appearance.getByRole("switch", { name: "Show tasks in the sidebar" }).click();
+    await appearance.getByRole("button", { name: "Done" }).click();
     const employee = sidebar.getByRole("button", { name: /First.*2 running · 1 queued/ });
     await expect(employee).toBeVisible();
     await employee.click();

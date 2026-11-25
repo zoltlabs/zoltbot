@@ -1088,5 +1088,6 @@
   "documents.sidebar.ready": "確認待ち",
   "documents.editor.placeholder": "書き始める…",
   "documents.editor.text": "ドキュメントのテキスト",
-  "sidebar.railLabel": "ページ"
+  "sidebar.railLabel": "ページ",
+  "appearance.sidebarTasks": "サイドバーにタスクを表示"
 }

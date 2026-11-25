@@ -69,6 +69,7 @@ import { groupHeadingAt } from "./sidebar/organize";
 import { SidebarRail } from "./sidebar/SidebarRail";
 import type { SidebarViewsProps } from "./sidebar/SidebarViews";
 import { createSidebarOrder, SortMenu } from "./sidebar/SortMenu";
+import { sidebarTasks } from "./sidebar/sidebar-tasks";
 
 export type { SidebarAgentState };
 export { SidebarToggleIcon };
@@ -162,8 +163,12 @@ export function Sidebar(props: SidebarProps) {
   const stable = stableEntries();
   const isUnread = (bot: BotProfile) =>
     bot.unread === true || props.agentStates[bot.id]?.kind === "unread";
+  // Agents only unless the owner shows task chats too; a search still finds task chats.
+  const listed = createMemo(() =>
+    sidebarTasks() ? props.bots : props.bots.filter((bot) => bot.kind !== "task"),
+  );
   const order = createSidebarOrder({
-    bots: () => props.bots,
+    bots: listed,
     isUnread,
     activeBotId: () => props.activeBotId ?? undefined,
   });

@@ -1088,5 +1088,6 @@
   "documents.sidebar.ready": "bereit zur Prüfung",
   "documents.editor.placeholder": "Schreib los…",
   "documents.editor.text": "Dokumenttext",
-  "sidebar.railLabel": "Seiten"
+  "sidebar.railLabel": "Seiten",
+  "appearance.sidebarTasks": "Aufgaben in der Seitenleiste anzeigen"
 }

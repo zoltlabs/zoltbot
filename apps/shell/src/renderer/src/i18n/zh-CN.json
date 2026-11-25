@@ -1088,5 +1088,6 @@
   "documents.sidebar.ready": "待审阅",
   "documents.editor.placeholder": "开始写作…",
   "documents.editor.text": "文档文本",
-  "sidebar.railLabel": "页面"
+  "sidebar.railLabel": "页面",
+  "appearance.sidebarTasks": "在侧边栏显示任务"
 }

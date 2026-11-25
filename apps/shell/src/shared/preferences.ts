@@ -80,6 +80,8 @@ export interface Preferences {
   sendOnRelease: boolean;
   /** D4: the agent dock, a small always-on-top bar of working agents. */
   agentDock: boolean;
+  /** Task chats get their own sidebar rows under their manager. */
+  sidebarTasks: boolean;
   agentDockPosition: DockPosition;
   language: LanguagePreference;
 }
@@ -108,6 +110,7 @@ export const DEFAULT_PREFERENCES: Readonly<Preferences> = Object.freeze({
   sendOnRelease: false,
   speechRate: 1,
   agentDock: false,
+  sidebarTasks: false,
   agentDockPosition: "right",
   language: "system",
 });
@@ -158,6 +161,7 @@ const VALIDATORS: Validators = {
   speechRate: (value): value is number =>
     (SPEECH_RATES as readonly number[]).includes(value as number),
   agentDock: (value): value is boolean => typeof value === "boolean",
+  sidebarTasks: (value): value is boolean => typeof value === "boolean",
   agentDockPosition: (value): value is DockPosition =>
     DOCK_POSITIONS.includes(value as DockPosition),
   language: (value): value is LanguagePreference =>

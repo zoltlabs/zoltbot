@@ -1088,5 +1088,6 @@
   "documents.sidebar.ready": "prontos para revisão",
   "documents.editor.placeholder": "Comece a escrever…",
   "documents.editor.text": "Texto do documento",
-  "sidebar.railLabel": "Páginas"
+  "sidebar.railLabel": "Páginas",
+  "appearance.sidebarTasks": "Mostrar tarefas na barra lateral"
 }
