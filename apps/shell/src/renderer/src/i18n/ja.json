@@ -831,9 +831,6 @@
   "dock.settings": "エージェントドック",
   "dock.show": "エージェントドックを表示",
   "dock.position": "位置",
-  "labs.title": "実験的な機能",
-  "labs.sidebarRail": "アイコンのサイドバー",
-  "labs.railLabel": "ページ",
   "dock.right": "右端",
   "dock.left": "左端",
   "dock.top": "上部中央",
@@ -1090,5 +1087,6 @@
   "documents.sidebar.name": "ドキュメント",
   "documents.sidebar.ready": "確認待ち",
   "documents.editor.placeholder": "書き始める…",
-  "documents.editor.text": "ドキュメントのテキスト"
+  "documents.editor.text": "ドキュメントのテキスト",
+  "sidebar.railLabel": "ページ"
 }

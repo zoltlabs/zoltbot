@@ -1,4 +1,4 @@
-/* Experimental icon rail. The frame makes room on its left; the rail fills that room below the
+/* The icon rail. The frame makes room on its left; the rail fills that room below the
    window controls and stays when the sidebar hides. */
 .app-frame-rail {
   --sidebar-rail-width: 52px;

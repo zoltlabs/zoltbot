@@ -68,7 +68,6 @@ import { VaultPage } from "./components/vault/VaultPage";
 import type { BotProfile } from "./data";
 import { OPEN_DOCUMENT_EVENT, type OpenDocumentDetail } from "./documents/ArtifactTools";
 import { SidebarDocuments } from "./documents/SidebarDocuments";
-import { sidebarRail } from "./labs/sidebar-rail";
 import { createMemoryStore } from "./memory-store";
 import { CHAT_ROUTE, createPages, PAGES, pageFlag } from "./pages";
 import { paletteItems } from "./palette-items";
@@ -884,10 +883,9 @@ export function App() {
         }
       >
         <div
-          class="app-frame"
+          class="app-frame app-frame-rail"
           classList={{
             "app-frame-sidebar-collapsed": leftPanelCollapsed(),
-            "app-frame-rail": sidebarRail(),
           }}
           style={`--left-panel-width: ${leftPanelCollapsed() ? 0 : leftPanelWidth()}px`}
         >
@@ -898,142 +896,137 @@ export function App() {
             onForward={history.forward}
           />
           <UpdatePill status={updateStatus()} onRestart={() => void runUpdateAction()} />
-          <Show when={!leftPanelCollapsed() || sidebarRail()}>
-            <Sidebar
-              rail={sidebarRail()}
-              listHidden={leftPanelCollapsed()}
-              bots={botList()}
-              tasks={tasks.tasks()}
-              staffApprovals={staff.approvals().length}
-              activeBotId={
-                mapOpen() ||
-                tasksOpen() ||
-                modelsOpen() ||
-                memoryOpen() ||
-                usageOpen() ||
-                routinesOpen() ||
-                vaultOpen() ||
-                dataOpen() ||
-                documentsOpen() ||
-                channelOpen() ||
-                cloudView()
-                  ? ""
-                  : (activeBot()?.id ?? "")
-              }
-              mapOpen={mapOpen()}
-              tasksOpen={tasksOpen()}
-              projectRows={(projectId, projectName) => (
-                <>
-                  <SidebarDocuments
-                    projectName={projectName}
-                    ready={
-                      tasks
-                        .tasks()
-                        .filter(
-                          (task) =>
-                            task.document &&
-                            task.state === "review" &&
-                            task.projectId === projectId,
-                        ).length
-                    }
-                    active={documentsRoute()?.projectId === projectId}
-                    onOpen={() => openDocuments(projectId)}
-                  />
-                  <SidebarChannels
-                    projectName={projectName}
-                    channels={channels.channels().filter((row) => row.projectId === projectId)}
-                    activeChannelId={channels.openId()}
-                    onOpenChannel={(channelId) => {
-                      setMapOpen(false);
-                      setTasksOpen(false);
-                      setModelsOpen(false);
-                      setMemoryOpen(false);
-                      setUsageOpen(false);
-                      setCloudView(undefined);
-                      setRoutinesOpen(false);
-                      setVaultOpen(false);
-                      setDataOpen(false);
-                      setDocumentsOpen(false);
-                      setAgentPickerOpen(false);
-                      channels.open(channelId);
-                    }}
-                  />
-                </>
-              )}
-              onOpenMap={() => {
-                channels.open(null);
-                setTasksOpen(false);
-                setModelsOpen(false);
-                setMemoryOpen(false);
-                setUsageOpen(false);
-                setCloudView(undefined);
-                setRoutinesOpen(false);
-                setDataOpen(false);
-                setDocumentsOpen(false);
-                setMapOpen(true);
-              }}
-              onOpenTasks={() => openTasks()}
-              modelsOpen={modelsOpen()}
-              onOpenModels={() => {
-                channels.open(null);
-                setMapOpen(false);
-                setTasksOpen(false);
-                setCloudView(undefined);
-                setModelsOpen(true);
-              }}
-              memoryOpen={memoryOpen()}
-              memoryReviews={memory.proposals().length}
-              onOpenMemory={() => openMemory()}
-              usageOpen={usageOpen()}
-              onOpenUsage={openUsage}
-              routinesOpen={routinesOpen()}
-              onOpenRoutines={openRoutines}
-              vaultOpen={vaultOpen()}
-              onOpenVault={openVault}
-              dataOpen={dataOpen()}
-              onOpenData={openData}
-              appInfo={appInfo()}
-              agentStatus={agentStatus()}
-              accountUsage={accountUsage()}
-              cloudAccount={cloudAccount()}
-              cloudWorkspace={cloudWorkspace()}
-              onOpenCloudSettings={
-                window.openbot.cloud ? () => openCloud({ kind: "settings" }) : undefined
-              }
-              onOpenCloudProject={(id) => openCloud({ kind: "project", ...(id ? { id } : {}) })}
-              onSignIn={signIn}
-              onSignOut={signOut}
-              onCancelSignIn={() => void window.openbot.account.cancel()}
-              updateStatus={updateStatus()}
-              agentStates={sidebarAgentStates()}
-              onSelectBot={selectBot}
-              onChatAction={chatActions.run}
-              onCreateBot={() => setAgentPickerOpen(true)}
-              onCreateInProject={(projectId) => void createAgent(projectId)}
-              onCreateProject={() => void createProject()}
-              onEditBot={editBot}
-              onDeleteBot={deleteBot}
-              onRenameBot={(botId, name) => updateBot(botId, { name })}
-              onRefreshUsage={refreshAccountUsage}
-              onUpdateAction={runUpdateAction}
-              onOpenExternal={(destination) => window.openbot.openExternal(destination)}
-              onOpenPermissions={openPermissions}
-              onCollapse={() => setSidebarCollapsed(true)}
-            >
-              <PanelResizer
-                class="left-panel-resizer"
-                label="Resize left sidebar"
-                controls="bot-sidebar"
-                direction="left"
-                value={leftPanelWidth()}
-                defaultValue={LEFT_PANEL_DEFAULT}
-                min={LEFT_PANEL_MIN}
-                max={LEFT_PANEL_MAX}
-                onResize={setLeftPanelWidth}
-                onResizeEnd={(value) => savePanelWidth(LEFT_PANEL_STORAGE_KEY, value)}
-              />
-            </Sidebar>
-          </Show>
+          <Sidebar
+            listHidden={leftPanelCollapsed()}
+            bots={botList()}
+            tasks={tasks.tasks()}
+            staffApprovals={staff.approvals().length}
+            activeBotId={
+              mapOpen() ||
+              tasksOpen() ||
+              modelsOpen() ||
+              memoryOpen() ||
+              usageOpen() ||
+              routinesOpen() ||
+              vaultOpen() ||
+              dataOpen() ||
+              documentsOpen() ||
+              channelOpen() ||
+              cloudView()
+                ? ""
+                : (activeBot()?.id ?? "")
+            }
+            mapOpen={mapOpen()}
+            tasksOpen={tasksOpen()}
+            projectRows={(projectId, projectName) => (
+              <>
+                <SidebarDocuments
+                  projectName={projectName}
+                  ready={
+                    tasks
+                      .tasks()
+                      .filter(
+                        (task) =>
+                          task.document && task.state === "review" && task.projectId === projectId,
+                      ).length
+                  }
+                  active={documentsRoute()?.projectId === projectId}
+                  onOpen={() => openDocuments(projectId)}
+                />
+                <SidebarChannels
+                  projectName={projectName}
+                  channels={channels.channels().filter((row) => row.projectId === projectId)}
+                  activeChannelId={channels.openId()}
+                  onOpenChannel={(channelId) => {
+                    setMapOpen(false);
+                    setTasksOpen(false);
+                    setModelsOpen(false);
+                    setMemoryOpen(false);
+                    setUsageOpen(false);
+                    setCloudView(undefined);
+                    setRoutinesOpen(false);
+                    setVaultOpen(false);
+                    setDataOpen(false);
+                    setDocumentsOpen(false);
+                    setAgentPickerOpen(false);
+                    channels.open(channelId);
+                  }}
+                />
+              </>
+            )}
+            onOpenMap={() => {
+              channels.open(null);
+              setTasksOpen(false);
+              setModelsOpen(false);
+              setMemoryOpen(false);
+              setUsageOpen(false);
+              setCloudView(undefined);
+              setRoutinesOpen(false);
+              setDataOpen(false);
+              setDocumentsOpen(false);
+              setMapOpen(true);
+            }}
+            onOpenTasks={() => openTasks()}
+            modelsOpen={modelsOpen()}
+            onOpenModels={() => {
+              channels.open(null);
+              setMapOpen(false);
+              setTasksOpen(false);
+              setCloudView(undefined);
+              setModelsOpen(true);
+            }}
+            memoryOpen={memoryOpen()}
+            memoryReviews={memory.proposals().length}
+            onOpenMemory={() => openMemory()}
+            usageOpen={usageOpen()}
+            onOpenUsage={openUsage}
+            routinesOpen={routinesOpen()}
+            onOpenRoutines={openRoutines}
+            vaultOpen={vaultOpen()}
+            onOpenVault={openVault}
+            dataOpen={dataOpen()}
+            onOpenData={openData}
+            appInfo={appInfo()}
+            agentStatus={agentStatus()}
+            accountUsage={accountUsage()}
+            cloudAccount={cloudAccount()}
+            cloudWorkspace={cloudWorkspace()}
+            onOpenCloudSettings={
+              window.openbot.cloud ? () => openCloud({ kind: "settings" }) : undefined
+            }
+            onOpenCloudProject={(id) => openCloud({ kind: "project", ...(id ? { id } : {}) })}
+            onSignIn={signIn}
+            onSignOut={signOut}
+            onCancelSignIn={() => void window.openbot.account.cancel()}
+            updateStatus={updateStatus()}
+            agentStates={sidebarAgentStates()}
+            onSelectBot={selectBot}
+            onChatAction={chatActions.run}
+            onCreateBot={() => setAgentPickerOpen(true)}
+            onCreateInProject={(projectId) => void createAgent(projectId)}
+            onCreateProject={() => void createProject()}
+            onEditBot={editBot}
+            onDeleteBot={deleteBot}
+            onRenameBot={(botId, name) => updateBot(botId, { name })}
+            onRefreshUsage={refreshAccountUsage}
+            onUpdateAction={runUpdateAction}
+            onOpenExternal={(destination) => window.openbot.openExternal(destination)}
+            onOpenPermissions={openPermissions}
+            onCollapse={() => setSidebarCollapsed(true)}
+          >
+            <PanelResizer
+              class="left-panel-resizer"
+              label="Resize left sidebar"
+              controls="bot-sidebar"
+              direction="left"
+              value={leftPanelWidth()}
+              defaultValue={LEFT_PANEL_DEFAULT}
+              min={LEFT_PANEL_MIN}
+              max={LEFT_PANEL_MAX}
+              onResize={setLeftPanelWidth}
+              onResizeEnd={(value) => savePanelWidth(LEFT_PANEL_STORAGE_KEY, value)}
+            />
+          </Sidebar>
           {/* The map covers the conversation; the conversation stays mounted so drafts survive. */}
           <div
             class="conversation-slot"

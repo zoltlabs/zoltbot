@@ -1,7 +1,9 @@
-// Experimental: the sidebar's page buttons as an icon rail at the window's left edge. It stays
-// when the sidebar hides, so the pages and their counts are one click away.
+// The sidebar's page buttons as an icon rail at the window's left edge. It stays when the
+// sidebar hides, so the pages and their counts are one click away.
 import { For, type JSX, Show } from "solid-js";
-import { MapIcon, ModelsIcon, TasksIcon } from "../components/SidebarIcons";
+import { t } from "../../i18n";
+import { Tooltip } from "../../kit";
+import { MapIcon, ModelsIcon, TasksIcon } from "../SidebarIcons";
 import {
   DataIcon,
   MemoryIcon,
@@ -9,9 +11,7 @@ import {
   type SidebarViewsProps,
   UsageIcon,
   VaultIcon,
-} from "../components/sidebar/SidebarViews";
-import { t } from "../i18n";
-import { Tooltip } from "../kit";
+} from "./SidebarViews";
 import "./rail.css";
 
 interface RailItem {
@@ -92,7 +92,7 @@ export function SidebarRail(props: SidebarViewsProps) {
   ];
 
   return (
-    <nav class="sidebar-rail" aria-label={t("labs.railLabel")}>
+    <nav class="sidebar-rail" aria-label={t("sidebar.railLabel")}>
       <For each={items}>
         {(item) => (
           <Show when={item.run()}>
@@ -101,12 +101,12 @@ export function SidebarRail(props: SidebarViewsProps) {
                 type="button"
                 class="sidebar-rail-button"
                 classList={{ "sidebar-rail-button-active": item.open() }}
-                aria-label={item.label()}
                 aria-pressed={item.open()}
                 aria-keyshortcuts={item.keys}
                 data-rail={item.id}
                 onClick={() => item.run()?.()}
               >
+                <span class="sr-only">{item.label()}</span>
                 {item.icon()}
                 <Show when={(item.count?.() ?? 0) > 0}>
                   <span class="sidebar-rail-count">

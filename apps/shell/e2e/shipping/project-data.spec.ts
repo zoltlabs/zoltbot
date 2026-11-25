@@ -38,8 +38,10 @@ test("The Data page lists a project's tables, shows rows and exports CSV", async
     );
     await databases.exec("sales", "CREATE TABLE invoices (number TEXT)");
     await shell.open(page);
-    const sidebar = page.getByRole("complementary", { name: "Bot navigation" });
-    await sidebar.getByRole("button", { name: "Data", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Data", exact: true })
+      .click();
     const data = page.getByRole("main", { name: "Data" });
     await expect(data.getByRole("heading", { name: "Data" })).toBeFocused();
 

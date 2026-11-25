@@ -31,8 +31,10 @@ test("the vault saves logins and codes without keeping a value outside the keych
   const shell = await shellSession(fixture.daemon);
   try {
     await shell.open(page);
-    const sidebar = page.getByRole("complementary", { name: "Bot navigation" });
-    await sidebar.getByRole("button", { name: "Vault" }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Vault" })
+      .click();
     const vault = page.getByRole("main", { name: "Vault" });
     await expect(vault.getByRole("heading", { name: "No logins yet" })).toBeVisible();
     for (const scheme of COLOR_SCHEMES) {
@@ -324,7 +326,10 @@ test("a pasted key goes to the vault and the message gets a reference", async ({
       page.locator("article.message-entry", { hasText: "Synthetic-pass-0001" }),
     ).toBeVisible();
 
-    await sidebar.getByRole("button", { name: "Vault" }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Vault" })
+      .click();
     const vault = page.getByRole("main", { name: "Vault" });
     await expect(vault.getByText("Example API key")).toBeVisible();
     await expect(vault.getByText("Secret · All agents")).toBeVisible();

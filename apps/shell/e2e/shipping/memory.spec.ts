@@ -69,8 +69,10 @@ test("memory entries edit and revert, and proposals are kept or discarded", asyn
   const shell = await shellSession(fixture.daemon);
   try {
     await shell.open(page);
-    const sidebar = page.getByRole("complementary", { name: "Bot navigation" });
-    await sidebar.getByRole("button", { name: /^Memory/ }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: /^Memory/ })
+      .click();
     const memory = page.getByRole("main", { name: "Memory" });
     await expect(memory.getByRole("heading", { name: "Memory", level: 1 })).toBeFocused();
 

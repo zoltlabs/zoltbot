@@ -95,8 +95,10 @@ test("routines run now, pause, reschedule once and show on the calendar", async 
   const shell = await shellSession(fixture.daemon);
   try {
     await shell.open(page);
-    const sidebar = page.getByRole("complementary", { name: "Bot navigation" });
-    await sidebar.getByRole("button", { name: "Routines", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Routines", exact: true })
+      .click();
     const main = page.getByRole("main", { name: "Routines" });
     await expect(main.getByRole("heading", { name: "Routines", level: 1 })).toBeFocused();
     const row = main.getByRole("listitem").filter({ hasText: "Morning check" });

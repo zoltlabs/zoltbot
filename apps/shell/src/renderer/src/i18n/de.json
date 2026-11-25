@@ -831,9 +831,6 @@
   "dock.settings": "Agent-Dock",
   "dock.show": "Agent-Dock zeigen",
   "dock.position": "Position",
-  "labs.title": "Experimentell",
-  "labs.sidebarRail": "Seitenleiste mit Symbolen",
-  "labs.railLabel": "Seiten",
   "dock.right": "Rechter Rand",
   "dock.left": "Linker Rand",
   "dock.top": "Oben mittig",
@@ -1090,5 +1087,6 @@
   "documents.sidebar.name": "Dokumente",
   "documents.sidebar.ready": "bereit zur Prüfung",
   "documents.editor.placeholder": "Schreib los…",
-  "documents.editor.text": "Dokumenttext"
+  "documents.editor.text": "Dokumenttext",
+  "sidebar.railLabel": "Seiten"
 }

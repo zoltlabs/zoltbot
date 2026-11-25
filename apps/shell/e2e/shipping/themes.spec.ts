@@ -85,7 +85,10 @@ test("main screens pass axe in the dark and light themes", async ({ page }) => {
     await checkScreen(page, "organization");
 
     // Map.
-    await sidebar.getByRole("button", { name: "Map", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Map", exact: true })
+      .click();
     await expect(page.getByText("The command map isn't installed.")).toBeVisible();
     await checkScreen(page, "map");
     expect(shell.errors).toEqual([]);

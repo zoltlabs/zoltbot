@@ -16,10 +16,11 @@ describe("Zoltbot connected desktop shell", () => {
     expect(sidebarToggle).toHaveAttribute("aria-expanded", "true");
     await fireEvent.click(sidebarToggle);
 
-    expect(screen.queryByRole("complementary", { name: "Bot navigation" })).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("separator", { name: "Resize left sidebar" }),
-    ).not.toBeInTheDocument();
+    // The list hides; the page rail stays.
+    expect(screen.getByRole("complementary", { name: "Bot navigation" })).toHaveClass(
+      "sidebar-list-hidden",
+    );
+    expect(screen.getByRole("navigation", { name: "Pages" })).toBeInTheDocument();
     expect(frame).toHaveClass("app-frame-sidebar-collapsed");
     expect(frame).toHaveStyle("--left-panel-width: 0px");
     expect(window.localStorage.getItem("openbot:left-panel-collapsed")).toBe("true");
@@ -29,7 +30,9 @@ describe("Zoltbot connected desktop shell", () => {
 
     await fireEvent.click(restoreSidebar);
 
-    expect(screen.getByRole("complementary", { name: "Bot navigation" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Bot navigation" })).not.toHaveClass(
+      "sidebar-list-hidden",
+    );
     expect(screen.getByRole("separator", { name: "Resize left sidebar" })).toHaveAttribute(
       "aria-valuenow",
       "275",

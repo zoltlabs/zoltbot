@@ -831,9 +831,6 @@
   "dock.settings": "Agent dock",
   "dock.show": "Show agent dock",
   "dock.position": "Position",
-  "labs.title": "Experimental",
-  "labs.sidebarRail": "Sidebar rail",
-  "labs.railLabel": "Pages",
   "dock.right": "Right edge",
   "dock.left": "Left edge",
   "dock.top": "Top center",
@@ -1090,5 +1087,6 @@
   "documents.sidebar.name": "Documents",
   "documents.sidebar.ready": "ready for review",
   "documents.editor.placeholder": "Start writing…",
-  "documents.editor.text": "Document text"
+  "documents.editor.text": "Document text",
+  "sidebar.railLabel": "Pages"
 }

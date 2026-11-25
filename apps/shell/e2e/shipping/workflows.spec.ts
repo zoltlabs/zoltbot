@@ -87,8 +87,10 @@ test("workflows run from the canvas and wait for approval", async ({ page }) => 
   const shell = await shellSession(fixture.daemon);
   try {
     await shell.open(page);
-    const sidebar = page.getByRole("complementary", { name: "Bot navigation" });
-    await sidebar.getByRole("button", { name: "Routines", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Routines", exact: true })
+      .click();
     const main = page.getByRole("main", { name: "Routines" });
     await main.getByRole("button", { name: "Workflows" }).click();
     const open = main.getByRole("button", { name: /Morning digest/ });

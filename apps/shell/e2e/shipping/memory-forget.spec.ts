@@ -79,8 +79,10 @@ test("Forget removes the selected sentence and an agent's forget waits for the o
   const shell = await shellSession(fixture.daemon);
   try {
     await shell.open(page);
-    const sidebar = page.getByRole("complementary", { name: "Bot navigation" });
-    await sidebar.getByRole("button", { name: /^Memory/ }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: /^Memory/ })
+      .click();
     const memory = page.getByRole("main", { name: "Memory" });
 
     await memory.getByRole("button", { name: /^Team leave/ }).click();

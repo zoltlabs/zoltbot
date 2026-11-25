@@ -29,8 +29,6 @@ import { createStartFreshEntry } from "../fresh/StartFreshEntry";
 import { t } from "../i18n";
 import { createKeyboardEntry } from "../keyboard/KeyboardEntry";
 import { Menu, type MenuItem } from "../kit";
-import { createLabsEntry } from "../labs/LabsEntry";
-import { SidebarRail } from "../labs/SidebarRail";
 import { createSoundsEntry } from "../sounds/SoundsEntry";
 import { needsYouCount, type SidebarEntry, sidebarEntries, stableEntries } from "../tasks";
 import { AgentAvatar } from "./AgentAvatar";
@@ -68,7 +66,8 @@ import {
 } from "./sidebar/AgentMenus";
 import { MutedMark } from "./sidebar/ChatIcons";
 import { groupHeadingAt } from "./sidebar/organize";
-import { SidebarViews, type SidebarViewsProps } from "./sidebar/SidebarViews";
+import { SidebarRail } from "./sidebar/SidebarRail";
+import type { SidebarViewsProps } from "./sidebar/SidebarViews";
 import { createSidebarOrder, SortMenu } from "./sidebar/SortMenu";
 
 export type { SidebarAgentState };
@@ -127,9 +126,7 @@ interface SidebarProps {
   onSignOut: () => Promise<void>;
   onCancelSignIn: () => void;
   onCollapse: () => void;
-  /** Experimental: page buttons sit in an icon rail instead of at the top of the list. */
-  rail?: boolean;
-  /** With the rail on, the list hides and the rail stays. */
+  /** The list hides and the page rail stays. */
   listHidden?: boolean;
   /** Rendered at the end of the sidebar landmark, e.g. its resize handle. */
   children?: JSX.Element;
@@ -420,7 +417,6 @@ export function Sidebar(props: SidebarProps) {
   const freshEntry = createStartFreshEntry();
   const moveEntry = createMoveEntry();
   const keyboardEntry = createKeyboardEntry();
-  const labsEntry = createLabsEntry();
   function accountMenuGroups(): MenuItem[][] {
     const busy = accountBusy() !== null;
     const account: MenuItem[] = !props.cloudAccount?.configured
@@ -533,7 +529,6 @@ export function Sidebar(props: SidebarProps) {
         dockEntry.item(),
         keyboardEntry.item(),
         moveEntry.item(),
-        labsEntry.item(),
         ...[cli.item()].filter((item) => item !== undefined),
       ],
       [
@@ -558,9 +553,7 @@ export function Sidebar(props: SidebarProps) {
 
   return (
     <>
-      <Show when={props.rail}>
-        <SidebarRail {...views} />
-      </Show>
+      <SidebarRail {...views} />
       <aside
         id="bot-sidebar"
         aria-label="Bot navigation"
@@ -588,10 +581,6 @@ export function Sidebar(props: SidebarProps) {
             <PlusIcon />
           </button>
         </div>
-
-        <Show when={!props.rail}>
-          <SidebarViews {...views} />
-        </Show>
 
         <div class="sidebar-search-wrap">
           <label class="search-field">
@@ -913,7 +902,6 @@ export function Sidebar(props: SidebarProps) {
         <freshEntry.Dialog />
         <moveEntry.Dialog />
         <keyboardEntry.Dialog />
-        <labsEntry.Dialog />
         <cli.Dialog />
         <Show when={contextMenu()}>
           {(menu) => (

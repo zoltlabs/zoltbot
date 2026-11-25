@@ -85,7 +85,9 @@ test("tasks page groups work, shows the running limit and reviews tasks", async 
     await expect(needsYou.getByRole("button", { name: "Accept Write the changelog" })).toBeVisible({
       timeout: 15_000,
     });
-    await expect(sidebar.getByRole("button", { name: /^Tasks/ })).toContainText("need you");
+    await expect(
+      page.getByRole("navigation", { name: "Pages" }).getByRole("button", { name: /^Tasks/ }),
+    ).toContainText("need you");
     await needsYou.getByRole("button", { name: "Accept Write the changelog" }).click();
     await expect(needsYou.getByText("Write the changelog")).toHaveCount(0);
     await expect(group(/^Done/)).toContainText("Done · ");

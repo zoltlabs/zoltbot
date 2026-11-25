@@ -831,9 +831,6 @@
   "dock.settings": "Dock de agentes",
   "dock.show": "Mostrar dock de agentes",
   "dock.position": "Posição",
-  "labs.title": "Experimental",
-  "labs.sidebarRail": "Barra lateral de ícones",
-  "labs.railLabel": "Páginas",
   "dock.right": "Borda direita",
   "dock.left": "Borda esquerda",
   "dock.top": "Centro superior",
@@ -1090,5 +1087,6 @@
   "documents.sidebar.name": "Documentos",
   "documents.sidebar.ready": "prontos para revisão",
   "documents.editor.placeholder": "Comece a escrever…",
-  "documents.editor.text": "Texto do documento"
+  "documents.editor.text": "Texto do documento",
+  "sidebar.railLabel": "Páginas"
 }

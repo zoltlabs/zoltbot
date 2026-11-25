@@ -21,7 +21,10 @@ test("Back and Forward move through chats and pages, with the arrows, keys and m
     await expect(releaseNotes).toBeVisible();
     await sidebar.getByRole("button", { name: /^Bug triage/ }).click();
     await expect(bugTriage).toBeVisible();
-    await sidebar.getByRole("button", { name: "Models" }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Models" })
+      .click();
     await expect(page.getByRole("heading", { name: "Models" }).first()).toBeVisible();
     await expect(forward).toBeDisabled();
     for (const scheme of COLOR_SCHEMES) {

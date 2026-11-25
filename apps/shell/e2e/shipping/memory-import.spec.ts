@@ -26,8 +26,10 @@ test("Import memory reads a ChatGPT export and its memories wait for review", as
         conversations: 0,
       });
     }, file);
-    const sidebar = page.getByRole("complementary", { name: "Bot navigation" });
-    await sidebar.getByRole("button", { name: /^Memory/ }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: /^Memory/ })
+      .click();
     const memory = page.getByRole("main", { name: "Memory" });
 
     await memory.getByRole("button", { name: "Import memory…" }).click();

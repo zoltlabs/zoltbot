@@ -76,8 +76,10 @@ test("usage lists spend by chat and saves a project budget", async ({ page }) =>
   const shell = await shellSession(fixture.daemon);
   try {
     await shell.open(page);
-    const sidebar = page.getByRole("complementary", { name: "Bot navigation" });
-    await sidebar.getByRole("button", { name: "Usage", exact: true }).click();
+    await page
+      .getByRole("navigation", { name: "Pages" })
+      .getByRole("button", { name: "Usage", exact: true })
+      .click();
     const usage = page.getByRole("main", { name: "Usage" });
     await expect(usage.getByRole("heading", { name: "Usage", level: 1 })).toBeFocused();
 
