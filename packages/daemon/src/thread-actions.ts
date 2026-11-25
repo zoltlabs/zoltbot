@@ -7,14 +7,24 @@ import type { PrivateInputGuard } from "./private-input.js";
 const methods = new Set(["thread.rename", "thread.pin", "thread.archive", "thread.delete"]);
 const owner = { kind: "human", id: "local-owner" } as const;
 const noItems = { items: { ids: [] } };
+const archiveRefusal =
+  "invalid_state: stop the task before archiving its chat; compare chats can't be archived";
 const chiefRefusal = "invalid_state: Zolt's chat can't be archived or deleted. Clear it instead.";
 
-function refusedThreadKind(state: DomainState, id: string, row: Record<string, unknown>) {
-  return (
-    row.kind === "task" ||
-    Boolean(row.taskId) ||
-    Boolean(state.compareMember?.some((member) => member.threadId === id))
-  );
+const finishedTaskStates = new Set(["completed", "failed", "cancelled"]);
+
+/** Task threads are refused unless archiving, with their task finished; compare threads always are. */
+function refusedThreadKind(
+  state: DomainState,
+  id: string,
+  row: Record<string, unknown>,
+  archiving = false,
+) {
+  if (state.compareMember?.some((member) => member.threadId === id)) return true;
+  if (row.kind !== "task" && !row.taskId) return false;
+  if (!archiving) return true;
+  const task = state.task?.find((entry) => entry.id === row.taskId);
+  return !task || !finishedTaskStates.has(String(task.state));
 }
 
 /** Chat management actions: rename, pin, confirmed archive, and confirmed deletion. */
@@ -77,11 +87,10 @@ export function threadActionsApi(host: {
       if (params.confirmed !== true) throw new Error("confirmation_required");
       const archiveCommandId = `${commandId}:archive`;
       if (host.store.receipt(archiveCommandId)) return { ok: true };
-      const snapshot = host.store.snapshot(["thread", "compareMember", "settings"]);
+      const snapshot = host.store.snapshot(["thread", "task", "compareMember", "settings"]);
       const row = snapshot.thread?.find((entry) => entry.id === id);
       if (!row) throw new Error("not_found: thread");
-      if (refusedThreadKind(snapshot, id, row))
-        throw new Error("invalid_state: task and compare threads cannot be archived as chats");
+      if (refusedThreadKind(snapshot, id, row, true)) throw new Error(archiveRefusal);
       if (isChiefThread(snapshot, id)) throw new Error(chiefRefusal);
       await host.stopThread(id, false);
       await host.clearInteractions(id, `${commandId}:clear`);
@@ -91,8 +100,7 @@ export function threadActionsApi(host: {
         (state) => {
           const current = state.thread?.find((entry) => entry.id === id);
           if (!current) throw new Error("not_found: thread");
-          if (refusedThreadKind(state, id, current))
-            throw new Error("invalid_state: task and compare threads cannot be archived as chats");
+          if (refusedThreadKind(state, id, current, true)) throw new Error(archiveRefusal);
           if (isChiefThread(state, id)) throw new Error(chiefRefusal);
           if (current.archived && !current.archiveWhenIdle && !current.wakePending)
             return { events: [], result: { ok: true } };

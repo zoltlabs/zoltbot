@@ -564,6 +564,18 @@ export class ZoltService extends EventEmitter<{ event: [AgentEvent] }> {
   }
 
   async deleteBot(botId: string): Promise<void> {
+    // A task's chat can only be archived once the task has stopped; confirming Delete stops it.
+    const entities = this.client.snapshot.entities;
+    const thread = (entities.thread ?? []).find((row) => row.id === botId);
+    const task = thread?.taskId
+      ? (entities.task ?? []).find((row) => row.id === thread.taskId)
+      : undefined;
+    if (task && !["completed", "failed", "cancelled"].includes(String(task.state)))
+      await this.client.call(
+        "task.cancel",
+        { id: task.id, confirmed: true },
+        `shell:delete:${String(task.id)}`,
+      );
     await this.client.call("thread.archive", { id: botId, confirmed: true }, randomUUID());
     this.conversations.delete(botId);
   }

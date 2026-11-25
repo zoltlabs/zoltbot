@@ -222,6 +222,39 @@ describe("thread actions", () => {
     await expect(
       callRpc("thread.delete", { id: "task-thread", confirmed: true }, "cmd-del-task"),
     ).rejects.toThrow("invalid_state");
+
+    // Once its task has stopped, the task's chat can be archived (the app's Delete).
+    seed("task", {
+      id: "task-1",
+      rootId: "task-1",
+      projectId: "proj-1",
+      threadId: "task-thread",
+      title: "Task",
+      brief: "",
+      acceptance: "",
+      expectedDeliverable: "",
+      workspaceMode: "shared",
+      state: "running",
+      revision: 1,
+      attempt: 1,
+      maxAttempts: 1,
+      reviewRequired: false,
+      executionLocation: "local",
+      createdBy: { kind: "human", id: "local-owner" },
+      createdAt: at,
+      updatedAt: at,
+    });
+    await expect(
+      callRpc("thread.archive", { id: "task-thread", confirmed: true }, "cmd-arch-running"),
+    ).rejects.toThrow("stop the task");
+    await callRpc("task.cancel", { id: "task-1", confirmed: true }, "cmd-cancel-task");
+    await expect(
+      callRpc("thread.archive", { id: "task-thread", confirmed: true }, "cmd-arch-stopped"),
+    ).resolves.toEqual({ ok: true });
+    expect(daemon?.store.record("thread", "task-thread")).toMatchObject({ archived: true });
+    await expect(
+      callRpc("thread.delete", { id: "task-thread", confirmed: true }, "cmd-del-stopped"),
+    ).rejects.toThrow("invalid_state");
   });
 
   it("deletes a chat, clears FTS5 and child tables, purges events, preserves rebuild, and syncs live clients", async () => {
