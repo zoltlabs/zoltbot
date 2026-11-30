@@ -167,15 +167,16 @@ export class Hooks {
         return null;
 
       case "Notification": {
+        // Permission prompts can only be answered in the agent, so they post as Blocked.
         const message = input.message ?? "";
         if (!/permission|approve|allow/i.test(message)) return null;
-        const last = this.store.feed({}).needs.find((p) => p.taskId === task.id);
-        if (last?.kind === "question" && last.text === message) return null;
+        const open = this.store.feed({}).needs.find((p) => p.taskId === task.id);
+        if (open?.kind === "blocked" && open.text === message) return null;
         this.store.addPost({
           taskId: task.id,
           sessionId: session.id,
           agent: session.agent,
-          kind: "question",
+          kind: "blocked",
           text: message,
         });
         return null;

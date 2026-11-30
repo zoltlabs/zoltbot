@@ -35,8 +35,13 @@ export function taskName(prompt: string): string {
       .find((l) => l && !l.startsWith("<")) ?? "";
   const clean = line.replace(/^\/\S+\s*/, "").replace(/[`*_#>]/g, "");
   if (!clean) return "New session";
-  const words = clean.split(/\s+/).slice(0, 8).join(" ");
-  const short = words.length > 52 ? `${words.slice(0, 51).trimEnd()}…` : words;
+  // Keep the first clause when it says enough on its own.
+  const clause = clean.split(/,|;|\.\s| and | then /i)[0]?.trim() ?? clean;
+  const base = clause.split(/\s+/).length >= 3 ? clause : clean;
+  const words = base.split(/\s+/).slice(0, 10);
+  while (words.length > 3 && SMALL_WORDS.has(words.at(-1)?.toLowerCase() ?? "")) words.pop();
+  const joined = words.join(" ");
+  const short = joined.length > 60 ? `${joined.slice(0, 59).trimEnd()}…` : joined;
   return short[0]?.toUpperCase() + short.slice(1);
 }
 

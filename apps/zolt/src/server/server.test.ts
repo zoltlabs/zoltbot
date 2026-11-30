@@ -52,6 +52,12 @@ describe("naming", () => {
       "Fix the login bug on the settings page",
     );
     expect(taskName("/review\n")).toBe("New session");
+    expect(taskName("Rewrite the landing page hero and make two options")).toBe(
+      "Rewrite the landing page hero",
+    );
+    expect(taskName("Add a daily streak counter to the home screen")).toBe(
+      "Add a daily streak counter to the home screen",
+    );
   });
 
   it("describes tool calls for Live", () => {
@@ -135,7 +141,7 @@ describe("hooks", () => {
     expect(again).toBeNull();
   });
 
-  it("turns permission prompts into questions, once", async () => {
+  it("posts permission prompts as blocked, once", async () => {
     const { store, hooks } = setup();
     const msg = "Claude needs your permission to use Bash";
     await hooks.handle({
@@ -152,7 +158,7 @@ describe("hooks", () => {
     });
     const feed = store.feed();
     expect(feed.needs).toHaveLength(1);
-    expect(feed.needs[0]?.kind).toBe("question");
+    expect(feed.needs[0]?.kind).toBe("blocked");
     expect(feed.needsCount).toBe(1);
   });
 

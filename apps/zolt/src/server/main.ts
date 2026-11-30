@@ -1,5 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_PORT, appDir as findAppDir, readToken, zoltHome } from "../config.js";
 import { createApp } from "./api.js";
@@ -28,8 +29,8 @@ export async function serve(opts: { port?: number; dev?: boolean } = {}): Promis
     ...(opts.dev ? {} : { webDir }),
     info: () => ({
       url,
-      home: zoltHome(),
-      hookCommand: `${join(appDir, "bin", "zolt.mjs")} hook`,
+      zoltCommand: join(appDir, "bin", "zolt.mjs"),
+      hooksInstalled: hooksInstalled(),
     }),
   });
 
@@ -65,4 +66,13 @@ export async function serve(opts: { port?: number; dev?: boolean } = {}): Promis
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
+}
+
+function hooksInstalled(): boolean {
+  try {
+    const raw = readFileSync(join(homedir(), ".claude", "settings.json"), "utf8");
+    return /zolt\.mjs hook/.test(raw);
+  } catch {
+    return false;
+  }
 }

@@ -260,7 +260,10 @@ export function createApp(deps: AppDeps) {
         return send(
           res,
           200,
-          store.feed({ projectId: url.searchParams.get("project") || undefined }),
+          store.feed({
+            projectId: url.searchParams.get("project") || undefined,
+            limit: Math.min(Number(url.searchParams.get("limit") ?? 60) || 60, 200),
+          }),
         );
       case "GET /live":
         return send(res, 200, store.live());
