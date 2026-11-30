@@ -5,20 +5,9 @@ The website publishes released entries only; Unreleased stays in this repository
 
 ## Unreleased
 
-- Prepare native Cloud connections and settings for API keys, Mac execution and sandbox usage; packaged integration is still pending.
-
-- Show cloud task audit records, including refused Mac commands, in their project.
-
-- Fix: Cloud tasks can connect to their account service on the hosted Worker runtime.
-
-- Improvement: Cloud tasks can create a review commit from a confirmed file preview.
-
-- Improvement: Cloud task acceptance keeps the reviewed commit fixed through branch publication and PR creation.
-
-- Improvement: Cloud task diffs stay scoped to their task and current revision.
-
-- Improvement: Allow listed commands can reuse a signed approval within one active cloud task.
-- Fix: Mac command rules require fresh approval when a prefix only selects options.
+- Zoltbot is now a feed for your coding agents. Claude Code hooks post updates, questions, blocked tasks and finished turns, grouped by project and task. You can like, reply, answer and start tasks from the feed, watch agents on the Live page, and look back at any day.
+- Zolt files sessions into projects and tasks by folder and first prompt, and asks before it merges tasks.
+- The Mac app, iPhone app and phone relay are retired. The last version is tagged `legacy-electron`.
 
 ## v0.1.13: Choose any agent from To:
 

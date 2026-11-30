@@ -1,22 +1,23 @@
 # Repository instructions
 
-## Default native computer use
-
-- Prefer Cua Driver (`cua-driver` MCP server and its installed skill) for native macOS app inspection and interaction. Use `~/.local/bin/cua-driver` when the MCP tools are unavailable in the current session.
-- Prefer service APIs and connected tools when they directly support the task. Keep browser tests headless with Playwright.
-- Read the Cua Driver skill before use. Discover targets from fresh state, use current snapshot tokens, and verify action results with a fresh accessibility read and screenshots when needed; an action acknowledgment alone is not proof of success.
-- Start with background delivery. The successful local smoke trial does not guarantee that Electron input preserves focus. Follow the desktop authorization rules below, including for foreground fallbacks and app launches.
-- Do not bypass Cua permission refusals. Launch trial apps through Cua when lifecycle control is needed, and use separate synthetic app data for tests.
-
+Zoltbot is a local web app and server: agents post to a feed through hooks, and you follow, answer and start work from it. Read `README.md` for the layout.
 
 ## Keep testing off the user's desktop
 
-- Run browser tests headlessly by default. Collect screenshots, traces, logs, and other artifacts for verification without opening foreground windows.
-- Run Electron and other native UI tests in CI or an isolated environment with its own display when possible. Do not assume that launching Electron locally is headless or will avoid stealing focus.
-- Do not launch visible test windows, bring apps to the foreground, move the user's mouse, send desktop-wide keyboard input, or otherwise take control of the user's desktop without explicit user authorization for that run.
-- Prefer non-interactive checks and isolated automation. If a required check cannot run without disrupting the user's desktop, complete the unaffected checks, explain the limitation, and ask before running the disruptive check. Do not silently skip it or claim it passed.
-- These instructions apply to all work in this repository, including test scripts, debugging, verification, and delegated agents. Preserve this behavior when adding or changing test tooling.
+- Run browser checks headlessly or in the app’s own browser pane. Collect screenshots and logs instead of opening foreground windows.
+- Tests must not start real agents. Use the fake `claude` script pattern in `apps/zolt/src/server/server.test.ts` and set `openInApp` to false, so nothing opens the Claude app.
+- Run demo servers with a throwaway `ZOLT_HOME` and `ZOLT_NO_MODEL=1`. Never point a test at `~/.zoltbot` or edit `~/.claude/settings.json` without the user’s go-ahead.
+
+## Keep Zoltbot small
+
+- Zoltbot stores session IDs, posts, replies and activity. It does not store or replay conversations; the agent owns its sessions.
+- Hooks must never hold up an agent. `zolt hook` exits quietly when the server is off.
+- Zolt asks in the feed before it merges tasks or creates projects. Your corrections become rules.
 
 ## Design
 
-Before any interface, styling, component, or UI copy change, read `DESIGN.md`. Follow its token source map, design and accessibility rules, skill selection guidance, and verification requirements. Use the relevant installed `better-*` skills, including `better-accessibility` for interactive UI changes. Do not use eyebrow labels or all-capital headings.
+Before any interface, styling or UI copy change, read `DESIGN.md`. Do not use eyebrow labels or all-capital headings.
+
+## Checks
+
+Run `pnpm typecheck`, `pnpm lint`, `pnpm test` and `pnpm build` before you commit.
