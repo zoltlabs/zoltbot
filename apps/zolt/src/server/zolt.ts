@@ -1,0 +1,270 @@
+// Zolt sorts sessions into projects and tasks. It files things on its own when the
+// answer is plain (folder → project, first prompt → task name) and asks in the feed
+// before anything you might disagree with (merging tasks, new projects).
+
+import { execFile, spawn } from "node:child_process";
+import { homedir } from "node:os";
+import { basename } from "node:path";
+import type { AgentKind, Project, Task } from "../types.js";
+import type { Store } from "./store.js";
+
+export type AskModel = (prompt: string) => Promise<string>;
+
+const SMALL_WORDS = new Set(["and", "or", "the", "of", "a", "an", "to", "for", "in", "on"]);
+
+export function projectName(folder: string): string {
+  const base = basename(folder).replace(/\.[a-z]+$/i, "");
+  const words = base.split(/[-_\s.]+/).filter(Boolean);
+  if (!words.length) return "Unsorted";
+  return words
+    .map((w, i) => {
+      if (w.length <= 3 && w === w.toUpperCase()) return w;
+      if (i > 0 && SMALL_WORDS.has(w.toLowerCase())) return w.toLowerCase();
+      if (w.length <= 3 && /^(swe|api|ui|ux|ios|ai|cli|mcp|sdk)$/i.test(w)) return w.toUpperCase();
+      return w[0]?.toUpperCase() + w.slice(1);
+    })
+    .join(" ");
+}
+
+/** A short task name from the first line of a prompt. */
+export function taskName(prompt: string): string {
+  const line =
+    prompt
+      .split("\n")
+      .map((l) => l.trim())
+      .find((l) => l && !l.startsWith("<")) ?? "";
+  const clean = line.replace(/^\/\S+\s*/, "").replace(/[`*_#>]/g, "");
+  if (!clean) return "New session";
+  const words = clean.split(/\s+/).slice(0, 8).join(" ");
+  const short = words.length > 52 ? `${words.slice(0, 51).trimEnd()}…` : words;
+  return short[0]?.toUpperCase() + short.slice(1);
+}
+
+export function gitRoot(cwd: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile("git", ["rev-parse", "--show-toplevel"], { cwd, timeout: 3000 }, (err, out) => {
+      resolve(err ? null : out.trim() || null);
+    });
+  });
+}
+
+/** Runs a hidden, unsaved Claude Code turn and returns its text. */
+export function claudeAsk(bin = process.env.ZOLT_CLAUDE_BIN ?? "claude"): AskModel {
+  return (prompt) =>
+    new Promise((resolve, reject) => {
+      const child = spawn(
+        bin,
+        ["-p", "--no-session-persistence", "--model", "haiku", "--output-format", "text"],
+        { env: { ...process.env, ZOLT_DISABLE: "1" }, stdio: ["pipe", "pipe", "pipe"] },
+      );
+      let out = "";
+      let err = "";
+      const timer = setTimeout(() => child.kill(), 90_000);
+      child.stdout.on("data", (d) => {
+        out += d;
+      });
+      child.stderr.on("data", (d) => {
+        err += d;
+      });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        if (code === 0) resolve(out.trim());
+        else reject(new Error(err.trim() || `claude exited with ${code}`));
+      });
+      child.stdin.end(prompt);
+    });
+}
+
+function parseJson(text: string): Record<string, unknown> | null {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    return JSON.parse(text.slice(start, end + 1)) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+export class Zolt {
+  private summaries = new Map<string, { text: string; at: number; tasks: number }>();
+  private pending = new Set<string>();
+
+  constructor(
+    private store: Store,
+    private ask: AskModel | null,
+    private findRoot: (cwd: string) => Promise<string | null> = gitRoot,
+  ) {}
+
+  private modelOn(): boolean {
+    return this.ask !== null && this.store.settings().zoltModel;
+  }
+
+  /** Picks the project for a working folder: your rules, then the git root, then the folder. */
+  async projectFor(cwd: string | null | undefined): Promise<Project> {
+    if (!cwd || cwd === homedir() || cwd === "/") {
+      return this.store.createProject("Unsorted", null);
+    }
+    const rule = this.store.ruleFor(cwd);
+    if (rule?.projectId) {
+      const p = this.store.project(rule.projectId);
+      if (p) return p;
+    }
+    const root = (await this.findRoot(cwd)) ?? cwd;
+    const known = this.store.projectByFolder(root);
+    if (known) return known;
+    return this.store.createProject(projectName(root), root);
+  }
+
+  /** Creates the task for a session nobody told us about. */
+  async newTask(input: {
+    cwd?: string | null;
+    agent: AgentKind;
+    prompt?: string | null;
+    title?: string | null;
+  }): Promise<Task> {
+    const project = await this.projectFor(input.cwd);
+    const name = input.title ?? (input.prompt ? taskName(input.prompt) : "New session");
+    const task = this.store.createTask({
+      projectId: project.id,
+      name,
+      named: Boolean(input.title),
+      agent: input.agent,
+      prompt: input.prompt ?? null,
+      folder: input.cwd ?? null,
+    });
+    if (input.prompt) this.classifyLater(task.id);
+    return task;
+  }
+
+  /** The first prompt names a task that started without one. */
+  firstPrompt(taskId: string, prompt: string): void {
+    const task = this.store.task(taskId);
+    if (!task || this.store.isNamed(task.id) || task.prompt) return;
+    this.store.updateTask(task.id, { prompt });
+    this.store.db.prepare("UPDATE tasks SET name = ? WHERE id = ?").run(taskName(prompt), task.id);
+    this.store.changed();
+    this.classifyLater(task.id);
+  }
+
+  classifyLater(taskId: string): void {
+    if (!this.modelOn() || this.pending.has(taskId)) return;
+    this.pending.add(taskId);
+    void this.classify(taskId)
+      .catch(() => {})
+      .finally(() => this.pending.delete(taskId));
+  }
+
+  /** Asks the model for a name and area, and whether this repeats another open task. */
+  async classify(taskId: string): Promise<void> {
+    const task = this.store.task(taskId);
+    if (!task?.prompt || !this.ask) return;
+    const others = this.store
+      .openTasks(task.projectId)
+      .filter((t) => t.id !== task.id && !t.doneAt)
+      .slice(0, 15);
+    const areas = [
+      ...new Set(
+        this.store
+          .openTasks(task.projectId)
+          .map((t) => t.area)
+          .filter(Boolean),
+      ),
+    ];
+    const prompt = [
+      "You file coding-agent sessions into tasks. Reply with JSON only.",
+      `Project: ${this.store.project(task.projectId)?.name ?? "Unknown"}`,
+      `Areas used so far: ${areas.join(", ") || "none"}`,
+      "Open tasks in this project:",
+      ...others.map((t) => `- ${t.id}: ${t.name}`),
+      "",
+      "New session's first prompt:",
+      task.prompt.slice(0, 2000),
+      "",
+      'Return {"name": "3 to 6 word task name, sentence case", "area": "one or two words such as App, Marketing, Operations", "same_as": "id of an open task this continues, or null"}',
+    ].join("\n");
+    const reply = parseJson(await this.ask(prompt));
+    if (!reply) return;
+    const fresh = this.store.task(task.id);
+    if (!fresh) return;
+    const name = typeof reply.name === "string" && reply.name.trim() ? reply.name.trim() : null;
+    const area = typeof reply.area === "string" && reply.area.trim() ? reply.area.trim() : null;
+    if (!this.store.isNamed(fresh.id) && name) {
+      this.store.db.prepare("UPDATE tasks SET name = ? WHERE id = ?").run(name, fresh.id);
+    }
+    if (!fresh.area && area) this.store.updateTask(fresh.id, { area });
+    this.store.changed();
+    const same = typeof reply.same_as === "string" ? this.store.task(reply.same_as) : undefined;
+    if (same && same.id !== fresh.id) this.proposeMerge(fresh.id, same.id);
+  }
+
+  proposeMerge(fromId: string, intoId: string): void {
+    const from = this.store.task(fromId);
+    const into = this.store.task(intoId);
+    if (!from || !into) return;
+    this.store.addPost({
+      taskId: into.id,
+      agent: "zolt",
+      kind: "proposal",
+      text: `“${from.name}” looks like more work on “${into.name}”. Merge them?`,
+      proposal: { type: "merge", fromTaskId: from.id, decision: null },
+    });
+  }
+
+  /** Applies a decision on one of Zolt's proposals. */
+  decide(postId: string, yes: boolean): void {
+    const post = this.store.setProposalDecision(postId, yes ? "yes" : "no");
+    if (!post?.proposal || !yes) return;
+    const p = post.proposal;
+    if (p.type === "merge" && p.fromTaskId) {
+      this.store.mergeTask(p.fromTaskId, post.taskId);
+    } else if (p.type === "project" && p.projectName) {
+      const task = this.store.task(post.taskId);
+      if (!task) return;
+      const project = this.store.createProject(p.projectName, null);
+      this.moveTask(task.id, project.id);
+    } else if (p.type === "area" && p.area) {
+      this.store.updateTask(post.taskId, { area: p.area });
+    }
+  }
+
+  /** Moves a task and remembers the folder so later sessions land in the same place. */
+  moveTask(taskId: string, projectId: string): void {
+    const task = this.store.task(taskId);
+    const project = this.store.project(projectId);
+    if (!task || !project) return;
+    this.store.updateTask(task.id, { projectId: project.id });
+    if (task.folder && task.folder !== homedir()) {
+      this.store.addRule({
+        text: `Sessions in ${task.folder.replace(homedir(), "~")} go to ${project.name}`,
+        folder: task.folder,
+        projectId: project.id,
+      });
+    }
+  }
+
+  /** One paragraph about a day, from the model when it is on. */
+  async summary(date: string): Promise<string | undefined> {
+    const view = this.store.today(date);
+    if (!view.counts.tasks || !this.modelOn() || !this.ask) return undefined;
+    const cached = this.summaries.get(date);
+    const fresh = cached && Date.now() - cached.at < 20 * 60_000;
+    if (cached && (fresh || cached.tasks === view.counts.tasks)) return cached.text;
+    const lines = view.projects.flatMap((p) =>
+      p.tasks.map((t) => `- ${p.name} / ${t.name} [${t.state}]: ${t.outcome ?? ""}`.slice(0, 300)),
+    );
+    const prompt = [
+      "Write two plain sentences summing up this day of agent work for its owner.",
+      "Name the main results and anything that needs them. No greeting, no lists.",
+      ...lines,
+    ].join("\n");
+    try {
+      const text = (await this.ask(prompt)).trim();
+      if (text) this.summaries.set(date, { text, at: Date.now(), tasks: view.counts.tasks });
+      return text || undefined;
+    } catch {
+      return cached?.text;
+    }
+  }
+}

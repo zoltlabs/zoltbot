@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     "./tokens.css": "./tokens.css",
-    "./desktop.css": "./desktop.css"
+    "./fonts.css": "./fonts.css",
+    "./logos/*": "./logos/*"
   }
 }

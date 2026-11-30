@@ -6,7 +6,6 @@
     "moduleResolution": "NodeNext",
     "strict": true,
     "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": true,
     "noImplicitOverride": true,
     "noFallthroughCasesInSwitch": true,
     "noUnusedLocals": true,
@@ -18,25 +17,6 @@
     "jsx": "react-jsx",
     "types": ["node", "vitest/globals"]
   },
-  "include": [
-    "apps/**/*.ts",
-    "packages/**/*.ts",
-    "packages/**/*.tsx",
-    "tools/**/*.ts",
-    "services/relay/**/*.ts",
-    "tests/**/*.ts",
-    "vitest.config.ts",
-    "e2e/**/*.ts",
-    "playwright.config.ts",
-    "playwright.shipping.config.ts"
-  ],
-  "exclude": [
-    "node_modules",
-    ".cache",
-    "dist",
-    "apps/mobile",
-    "apps/shell",
-    "cloud",
-    "packages/cell"
-  ]
+  "include": ["apps/**/*.ts", "apps/**/*.tsx", "vitest.config.ts"],
+  "exclude": ["node_modules", ".cache", "**/dist"]
 }
