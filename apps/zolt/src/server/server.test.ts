@@ -99,6 +99,9 @@ describe("hooks", () => {
     expect(task?.name).toBe("Add a streak counter to the home screen");
     expect(task?.state).toBe("working");
     expect(task?.step).toBe("Editing Home.tsx");
+    expect(store.feed().projects.find((p) => p.name === "App")?.open).toEqual([
+      { id: task?.id, name: "Add a streak counter to the home screen", state: "working" },
+    ]);
 
     await hooks.handle({
       hook_event_name: "Stop",

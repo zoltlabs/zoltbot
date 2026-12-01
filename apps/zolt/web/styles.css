@@ -307,6 +307,54 @@ select.field {
   color: var(--zb-attention);
   font-weight: 600;
 }
+.proj-row {
+  display: flex;
+  align-items: center;
+}
+.chev {
+  flex: none;
+  width: 20px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--zb-text-muted);
+}
+button.chev:hover {
+  color: var(--zb-text);
+  background: var(--zb-bg-hover);
+}
+.chev svg {
+  transition: transform var(--zb-duration-fast) var(--zb-ease-out);
+}
+.proj-row .nav {
+  flex: 1;
+  min-width: 0;
+  padding-left: 6px;
+}
+.proj-tasks {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0 0 0 26px;
+}
+.proj-tasks .nav {
+  min-height: 28px;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+.proj-tasks .dot {
+  width: 6px;
+  height: 6px;
+}
+.proj-tasks .more {
+  color: var(--zb-text-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .chev svg {
+    transition: none;
+  }
+}
 .feed-main {
   border-right: 1px solid var(--zb-border);
   min-width: 0;
@@ -1013,7 +1061,9 @@ a.bcard:hover {
     flex: none;
   }
   .side-label,
-  .side .hide-sm {
+  .side .hide-sm,
+  .side .chev,
+  .side .proj-tasks {
     display: none;
   }
   .start {

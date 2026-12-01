@@ -108,7 +108,12 @@ export interface FeedPost extends Post {
 export interface Feed {
   needs: FeedPost[];
   posts: FeedPost[];
-  projects: (Project & { count: number; state: TaskState })[];
+  projects: (Project & {
+    count: number;
+    state: TaskState;
+    /** Tasks that are working, waiting on you or blocked; the ones that need you first. */
+    open: { id: string; name: string; state: TaskState }[];
+  })[];
   needsCount: number;
   working: TaskView[];
 }

@@ -743,7 +743,12 @@ export class Store {
         : own.some((t) => t.state === "working")
           ? "working"
           : "idle";
-      return { ...p, count: allNeeds.filter((n) => n.projectId === p.id).length, state };
+      const rank = (t: TaskView) => (t.state === "working" ? 1 : 0);
+      const open = own
+        .filter((t) => t.state === "working" || t.state === "waiting" || t.state === "blocked")
+        .sort((a, b) => rank(a) - rank(b) || b.updatedAt - a.updatedAt)
+        .map((t) => ({ id: t.id, name: t.name, state: t.state }));
+      return { ...p, count: allNeeds.filter((n) => n.projectId === p.id).length, state, open };
     });
     return {
       needs,

@@ -1,5 +1,8 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import type { Feed as FeedData, Project } from "../../src/types.js";
+
+type SideProject = FeedData["projects"][number];
+
 import { api, useData } from "../api.js";
 import { Avatar, Empty, Post } from "../components.js";
 
@@ -101,6 +104,88 @@ function StartBox({ projects, current }: { projects: Project[]; current?: string
   );
 }
 
+const OPEN_KEY = "zolt.sidebar.open";
+const SHOWN = 5;
+
+function readOpen(): Record<string, boolean> {
+  try {
+    return JSON.parse(localStorage.getItem(OPEN_KEY) ?? "{}") as Record<string, boolean>;
+  } catch {
+    return {};
+  }
+}
+
+const Chevron = ({ open }: { open: boolean }) => (
+  <svg
+    width="12"
+    height="12"
+    viewBox="0 0 12 12"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    aria-hidden="true"
+    style={{ transform: open ? "rotate(90deg)" : undefined }}
+  >
+    <path d="M4.5 2.5 8 6l-3.5 3.5" />
+  </svg>
+);
+
+/** A project in the sidebar. Its chevron lists the tasks that are running or need you. */
+function ProjectNav({ project: p, current }: { project: SideProject; current: boolean }) {
+  // Opens on its own when a task needs you, until you close it.
+  const [open, setOpen] = useState(() => readOpen()[p.id] ?? p.state === "waiting");
+  const toggle = () => {
+    const next = !open;
+    setOpen(next);
+    localStorage.setItem(OPEN_KEY, JSON.stringify({ ...readOpen(), [p.id]: next }));
+  };
+  const shown = p.open.slice(0, SHOWN);
+  const more = p.open.length - shown.length;
+  return (
+    <div className="proj">
+      <div className="proj-row">
+        {p.open.length > 0 ? (
+          <button
+            type="button"
+            className="chev"
+            aria-expanded={open}
+            aria-label={`${open ? "Hide" : "Show"} running tasks in ${p.name}`}
+            onClick={toggle}
+          >
+            <Chevron open={open} />
+          </button>
+        ) : (
+          <span className="chev" aria-hidden="true" />
+        )}
+        <a className="nav" href={`#/p/${p.id}`} aria-current={current ? "page" : undefined}>
+          <span className={`dot ${p.state === "idle" ? "" : p.state}`} />
+          <span className="name">{p.name}</span>
+          {p.count ? <span className="count attn">{p.count}</span> : null}
+        </a>
+      </div>
+      {open && p.open.length > 0 && (
+        <ul className="proj-tasks">
+          {shown.map((t) => (
+            <li key={t.id}>
+              <a className="nav" href={`#/task/${t.id}`}>
+                <span className={`dot ${t.state}`} />
+                <span className="name">{t.name}</span>
+              </a>
+            </li>
+          ))}
+          {more > 0 && (
+            <li>
+              <a className="nav more" href={`#/p/${p.id}`}>
+                {more} more
+              </a>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function Feed({ filter }: { filter: string | undefined }) {
   const project = filter && filter !== "needs" ? filter : undefined;
   const { data, error } = useData<FeedData>(`/feed${project ? `?project=${project}` : ""}`);
@@ -118,16 +203,7 @@ export function Feed({ filter }: { filter: string | undefined }) {
         </a>
         {projects.length > 0 && <div className="side-label">Projects</div>}
         {projects.map((p) => (
-          <a
-            key={p.id}
-            className="nav"
-            href={`#/p/${p.id}`}
-            aria-current={project === p.id ? "page" : undefined}
-          >
-            <span className={`dot ${p.state === "idle" ? "" : p.state}`} />
-            <span className="name">{p.name}</span>
-            {p.count ? <span className="count attn">{p.count}</span> : null}
-          </a>
+          <ProjectNav key={p.id} project={p} current={project === p.id} />
         ))}
         <a
           className="nav hide-sm"
