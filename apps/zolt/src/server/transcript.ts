@@ -1,6 +1,43 @@
-// Reads Claude Code session transcripts (JSON lines).
+// Reads agent session transcripts (JSON lines): Claude Code's, Codex rollouts and
+// Antigravity's transcript_full.jsonl.
 
 import { open, readFile } from "node:fs/promises";
+
+function textParts(content: unknown): string | null {
+  if (typeof content === "string") return content.trim() || null;
+  if (!Array.isArray(content)) return null;
+  const text = content
+    .filter(
+      (c): c is { type: string; text: string } =>
+        (c?.type === "text" || c?.type === "output_text") && typeof c.text === "string",
+    )
+    .map((c) => c.text)
+    .join("\n")
+    .trim();
+  return text || null;
+}
+
+/** The assistant's text in one transcript line, whichever agent wrote it. */
+function assistantText(entry: Record<string, unknown>): string | null {
+  // Claude Code
+  if (entry.type === "assistant") {
+    return textParts((entry.message as { content?: unknown } | undefined)?.content);
+  }
+  // Codex
+  const payload = entry.payload as Record<string, unknown> | undefined;
+  if (
+    entry.type === "response_item" &&
+    payload?.type === "message" &&
+    payload.role === "assistant"
+  ) {
+    return textParts(payload.content);
+  }
+  // Antigravity
+  if (entry.source === "MODEL" && entry.type === "PLANNER_RESPONSE") {
+    return typeof entry.content === "string" ? entry.content.trim() || null : null;
+  }
+  return null;
+}
 
 /** The last thing the assistant said, from the session transcript. */
 export async function lastAssistantText(path: string | undefined): Promise<string | null> {
@@ -14,21 +51,8 @@ export async function lastAssistantText(path: string | undefined): Promise<strin
   const lines = raw.trimEnd().split("\n");
   for (let i = lines.length - 1; i >= 0 && i >= lines.length - 400; i--) {
     try {
-      const entry = JSON.parse(lines[i] ?? "") as {
-        type?: string;
-        message?: { content?: unknown };
-      };
-      if (entry.type !== "assistant") continue;
-      const content = entry.message?.content;
-      if (typeof content === "string" && content.trim()) return content;
-      if (Array.isArray(content)) {
-        const text = content
-          .filter((c): c is { type: string; text: string } => c?.type === "text")
-          .map((c) => c.text)
-          .join("\n")
-          .trim();
-        if (text) return text;
-      }
+      const text = assistantText(JSON.parse(lines[i] ?? "") as Record<string, unknown>);
+      if (text) return text;
     } catch {}
   }
   return null;

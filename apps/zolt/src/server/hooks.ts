@@ -106,6 +106,9 @@ export function formatReplies(replies: { text: string }[]): string {
 export { lastAssistantText };
 
 export class Hooks {
+  /** Each session's last reply, for agents whose Stop event does not carry it. */
+  private said = new Map<string, string>();
+
   constructor(
     private store: Store,
     private zolt: Zolt,
@@ -139,12 +142,15 @@ export class Hooks {
     });
 
     const event = input.hook_event_name;
-    await this.zolt.nameFromSession(
-      task.id,
-      session.id,
-      input.transcript_path,
-      event === "SessionStart" || event === "UserPromptSubmit" || event === "Stop",
-    );
+    // Session titles come from Claude Code transcripts; other agents name tasks from the prompt.
+    if (session.agent === "claude") {
+      await this.zolt.nameFromSession(
+        task.id,
+        session.id,
+        input.transcript_path,
+        event === "SessionStart" || event === "UserPromptSubmit" || event === "Stop",
+      );
+    }
 
     switch (event) {
       case "SessionStart":
@@ -155,7 +161,7 @@ export class Hooks {
       case "UserPromptSubmit": {
         if (input.prompt) this.zolt.firstPrompt(task.id, input.prompt);
         this.store.recordActivity(session.id, task.id, "Thinking");
-        const pending = this.store.pendingReplies(task.id);
+        const pending = input.hand_replies === false ? [] : this.store.pendingReplies(task.id);
         if (!pending.length) return null;
         this.store.markSeen(pending.map((r) => r.id));
         return {
@@ -192,10 +198,14 @@ export class Hooks {
         return null;
       }
 
+      case "AgentResponse":
+        if (input.message) this.said.set(session.id, input.message);
+        return null;
+
       case "Stop":
       case "SubagentStop": {
         if (input.hook_event_name === "SubagentStop") return null;
-        const pending = this.store.pendingReplies(task.id);
+        const pending = input.hand_replies === false ? [] : this.store.pendingReplies(task.id);
         if (pending.length && !input.stop_hook_active) {
           this.store.markSeen(pending.map((r) => r.id));
           return { decision: "block", reason: formatReplies(pending) };
@@ -203,7 +213,10 @@ export class Hooks {
         this.store.setSessionStatus(session.id, "stopped");
         if (session.byRunner) return null;
         const message =
-          input.last_assistant_message ?? (await lastAssistantText(input.transcript_path));
+          input.last_assistant_message ??
+          this.said.get(session.id) ??
+          (await lastAssistantText(input.transcript_path));
+        this.said.delete(session.id);
         if (message) {
           this.store.addOrRefreshDone({
             taskId: task.id,
@@ -218,6 +231,7 @@ export class Hooks {
       }
 
       case "SessionEnd":
+        this.said.delete(session.id);
         this.store.setSessionStatus(session.id, "stopped");
         return null;
 

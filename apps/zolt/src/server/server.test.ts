@@ -1,10 +1,26 @@
-import { appendFileSync, chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { withHooks } from "../cli/main.js";
+import {
+  ANTIGRAVITY_GROUP,
+  CODEX_EVENTS,
+  install,
+  isInstalled,
+  withAntigravityHooks,
+  withCursorHooks,
+  withHooks,
+} from "../connect.js";
+import { toAgentOutput, toHookInput } from "./agents.js";
 import { createApp } from "./api.js";
 import { openDb } from "./db.js";
 import { describeTool, doneText, Hooks } from "./hooks.js";
@@ -512,5 +528,327 @@ describe("connect", () => {
     expect(twice.hooks.Stop).toHaveLength(2);
     expect(twice.hooks.PostToolUse).toHaveLength(1);
     expect(Object.keys(twice.hooks)).toContain("SessionStart");
+  });
+
+  it("adds Codex hooks in the Claude Code format with its own events", () => {
+    const merged = withHooks({}, "/z/bin/zolt.mjs hook --agent codex", CODEX_EVENTS) as {
+      hooks: Record<string, { hooks: { command: string }[] }[]>;
+    };
+    expect(Object.keys(merged.hooks)).toEqual([...CODEX_EVENTS]);
+    expect(merged.hooks.PermissionRequest?.[0]?.hooks[0]?.command).toContain("--agent codex");
+  });
+
+  it("adds Cursor hooks once and keeps yours and the version", () => {
+    const mine = { version: 1, hooks: { stop: [{ command: "./notify.sh" }] } };
+    const cmd = "/z/bin/zolt.mjs hook --agent cursor";
+    const twice = withCursorHooks(withCursorHooks(mine, cmd), cmd) as {
+      version: number;
+      hooks: Record<string, { command: string }[]>;
+    };
+    expect(twice.version).toBe(1);
+    expect(twice.hooks.stop?.map((h) => h.command)).toEqual(["./notify.sh", cmd]);
+    expect(twice.hooks.beforeSubmitPrompt).toEqual([{ command: cmd, timeout: 10 }]);
+  });
+
+  it("adds Antigravity hooks as their own group and keeps other groups", () => {
+    const mine = { other: { Stop: [{ type: "command", command: "say done" }] } };
+    const cmd = "/z/bin/zolt.mjs hook --agent antigravity";
+    const twice = withAntigravityHooks(withAntigravityHooks(mine, cmd), cmd) as Record<
+      string,
+      Record<string, unknown[]>
+    >;
+    expect(twice.other).toEqual(mine.other);
+    const ours = twice[ANTIGRAVITY_GROUP] as Record<string, unknown[]>;
+    expect(Object.keys(ours)).toEqual([
+      "enabled",
+      "SessionStart",
+      "PreInvocation",
+      "PostToolUse",
+      "Stop",
+    ]);
+    expect(ours.Stop).toEqual([{ type: "command", command: `${cmd} --event Stop`, timeout: 10 }]);
+    expect(ours.PostToolUse?.[0]).toMatchObject({ matcher: "*" });
+  });
+
+  it("installs into a copy of the file and keeps the first backup", () => {
+    const home = mkdtempSync(join(tmpdir(), "zolt-home-"));
+    expect(isInstalled("cursor", home)).toBe(false);
+    const first = install("cursor", "/z/bin/zolt.mjs", home);
+    expect(first.backup).toBeNull();
+    expect(isInstalled("cursor", home)).toBe(true);
+
+    const file = join(home, ".codex", "hooks.json");
+    const mine = { hooks: { Stop: [{ hooks: [{ type: "command", command: "say done" }] }] } };
+    install("claude", "/z/bin/zolt.mjs", home);
+    mkdirSync(join(home, ".codex"));
+    writeFileSync(file, JSON.stringify(mine));
+    const one = install("codex", "/Users/you/My Apps/zolt.mjs", home);
+    install("codex", "/Users/you/My Apps/zolt.mjs", home);
+    expect(JSON.parse(readFileSync(one.backup as string, "utf8"))).toEqual(mine);
+    const now = JSON.parse(readFileSync(file, "utf8")) as {
+      hooks: Record<string, { hooks: { command: string }[] }[]>;
+    };
+    expect(now.hooks.Stop?.map((e) => e.hooks[0]?.command)).toEqual([
+      "say done",
+      "'/Users/you/My Apps/zolt.mjs' hook --agent codex",
+    ]);
+    expect(isInstalled("codex", home)).toBe(true);
+
+    install("grok", "/z/bin/zolt.mjs", home);
+    const grok = JSON.parse(readFileSync(join(home, ".grok", "hooks", "zoltbot.json"), "utf8"));
+    expect(grok.hooks.Stop[0].hooks[0].command).toBe("/z/bin/zolt.mjs hook --agent grok");
+  });
+});
+
+describe("other agents", () => {
+  it("maps Codex hooks, including permission requests and apply_patch", async () => {
+    const { store, hooks } = setup();
+    const send = async (raw: Record<string, unknown>) => {
+      const input = toHookInput("codex", { session_id: "cx", cwd: "/repo/app", ...raw });
+      const out = input ? await hooks.handle(input) : null;
+      return toAgentOutput("codex", raw, out) as Record<string, unknown>;
+    };
+    const start = await send({ hook_event_name: "SessionStart", source: "startup" });
+    expect(JSON.stringify(start)).toContain("zolt post");
+    await send({ hook_event_name: "UserPromptSubmit", prompt: "Add dark mode to settings" });
+    await send({
+      hook_event_name: "PostToolUse",
+      tool_name: "apply_patch",
+      tool_input: { command: "*** Begin Patch\n*** Update File: web/Settings.tsx\n@@" },
+    });
+    const task = store.live().projects[0]?.tasks[0];
+    expect(task?.agent).toBe("codex");
+    expect(task?.name).toBe("Add dark mode to settings");
+    expect(task?.step).toBe("Editing Settings.tsx");
+
+    await send({
+      hook_event_name: "PermissionRequest",
+      tool_name: "Bash",
+      tool_input: { command: "rm -rf dist" },
+    });
+    expect(store.feed().needs[0]?.text).toBe("Codex needs your permission to use Bash");
+
+    store.addReply({ taskId: task?.id as string, from: "you", text: "Keep the old theme too" });
+    const blocked = await send({ hook_event_name: "Stop", stop_hook_active: false });
+    expect(blocked.decision).toBe("block");
+    expect(String(blocked.reason)).toContain("Keep the old theme too");
+    await send({
+      hook_event_name: "Stop",
+      stop_hook_active: true,
+      last_assistant_message: "Added dark mode.",
+    });
+    expect(store.feed().posts[0]).toMatchObject({ kind: "done", agent: "codex" });
+  });
+
+  it("maps Cursor hooks through the API and answers in Cursor's format", async () => {
+    const deps = setup();
+    const s = await listen(deps);
+    try {
+      const hook = async (raw: Record<string, unknown>) =>
+        (await (
+          await api(s.base, "/hook", {
+            agent: "cursor",
+            conversation_id: "cu1",
+            workspace_roots: ["/repo/app"],
+            ...raw,
+          })
+        ).json()) as Record<string, unknown>;
+
+      const start = await hook({ hook_event_name: "sessionStart" });
+      expect(String(start.additional_context)).toContain("zolt post");
+      expect(
+        await hook({ hook_event_name: "beforeSubmitPrompt", prompt: "Fix the flaky login test" }),
+      ).toEqual({
+        continue: true,
+      });
+      await hook({
+        hook_event_name: "postToolUse",
+        tool_name: "Shell",
+        tool_input: { command: "pnpm test login" },
+      });
+      const task = deps.store.live().projects[0]?.tasks[0];
+      expect(task).toMatchObject({ agent: "cursor", step: "$ pnpm test login" });
+
+      deps.store.addReply({ taskId: task?.id as string, from: "you", text: "Run it 10 times" });
+      const stop = await hook({ hook_event_name: "stop", status: "completed", loop_count: 0 });
+      expect(String(stop.followup_message)).toContain("Run it 10 times");
+
+      await hook({
+        hook_event_name: "afterAgentResponse",
+        text: "The test passes 10 times in a row.",
+      });
+      expect(await hook({ hook_event_name: "stop", status: "completed", loop_count: 1 })).toEqual(
+        {},
+      );
+      expect(deps.store.feed().posts[0]).toMatchObject({
+        kind: "done",
+        agent: "cursor",
+        text: "The test passes 10 times in a row.",
+      });
+    } finally {
+      s.server.close();
+    }
+  });
+
+  it("does not post Done for an aborted Cursor turn", async () => {
+    const { store, hooks } = setup();
+    for (const raw of [
+      { hook_event_name: "beforeSubmitPrompt", prompt: "Try something" },
+      { hook_event_name: "stop", status: "aborted", loop_count: 0 },
+    ]) {
+      const input = toHookInput("cursor", {
+        conversation_id: "cu2",
+        workspace_roots: ["/repo/app"],
+        ...raw,
+      });
+      if (input) await hooks.handle(input);
+    }
+    expect(store.feed().posts).toHaveLength(0);
+    expect(store.session("cu2")?.status).toBe("stopped");
+  });
+
+  it("maps Antigravity hooks and reads its transcript for Done", async () => {
+    const { store, hooks } = setup();
+    const dir = mkdtempSync(join(tmpdir(), "zolt-agy-"));
+    const transcript = join(dir, "transcript_full.jsonl");
+    writeFileSync(
+      transcript,
+      [
+        { step_index: 0, source: "USER_EXPLICIT", type: "USER_INPUT", content: "Add a footer" },
+        {
+          step_index: 1,
+          source: "MODEL",
+          type: "PLANNER_RESPONSE",
+          content: "Added the footer.\n\nIt links to the docs.",
+        },
+      ]
+        .map((e) => JSON.stringify(e))
+        .join("\n"),
+    );
+    const send = async (raw: Record<string, unknown>) => {
+      const full = {
+        conversationId: "ag1",
+        cwd: "/repo/app",
+        workspacePaths: ["/repo/app"],
+        transcriptPath: transcript,
+        ...raw,
+      };
+      const input = toHookInput("antigravity", full);
+      const out = input ? await hooks.handle(input) : null;
+      return toAgentOutput("antigravity", full, out) as Record<string, unknown>;
+    };
+    const start = await send({ hookEventName: "SessionStart" });
+    expect(JSON.stringify(start.injectSteps)).toContain("zolt post");
+    await send({
+      hookEventName: "PreInvocation",
+      invocationNum: 0,
+      lastUserInput: "Add a footer to the site",
+    });
+    await send({ hookEventName: "PreInvocation", invocationNum: 1, lastUserInput: "ignored" });
+    await send({
+      hookEventName: "PostToolUse",
+      toolCall: { name: "run_command", args: { CommandLine: "pnpm build" }, id: "c1" },
+    });
+    const task = store.live().projects[0]?.tasks[0];
+    expect(task).toMatchObject({
+      agent: "antigravity",
+      name: "Add a footer to the site",
+      step: "$ pnpm build",
+    });
+
+    store.addReply({ taskId: task?.id as string, from: "you", text: "Make it dark" });
+    const cont = await send({ hookEventName: "Stop", fullyIdle: true, continuationActive: false });
+    expect(cont).toMatchObject({ decision: "continue" });
+    expect(String(cont.reason)).toContain("Make it dark");
+    await send({ hookEventName: "Stop", fullyIdle: true, continuationActive: true });
+    expect(store.feed().posts[0]).toMatchObject({ kind: "done", text: "Added the footer." });
+  });
+
+  it("delivers Antigravity replies with the next prompt", async () => {
+    const { store, hooks } = setup();
+    const send = async (raw: Record<string, unknown>) => {
+      const full = { conversationId: "ag2", cwd: "/repo/app", ...raw };
+      const input = toHookInput("antigravity", full);
+      const out = input ? await hooks.handle(input) : null;
+      return toAgentOutput("antigravity", full, out) as Record<string, unknown>;
+    };
+    await send({ hookEventName: "PreInvocation", invocationNum: 0, lastUserInput: "Add a footer" });
+    const taskId = store.session("ag2")?.taskId as string;
+    store.addReply({ taskId, from: "you", text: "Use the brand blue" });
+    const next = await send({
+      hookEventName: "PreInvocation",
+      invocationNum: 0,
+      lastUserInput: "go",
+    });
+    expect(JSON.stringify(next.injectSteps)).toContain("Use the brand blue");
+  });
+
+  it("maps Grok Build hooks in either spelling and keeps replies for the inbox", async () => {
+    const { store, hooks } = setup();
+    const send = async (raw: Record<string, unknown>) => {
+      const input = toHookInput("grok", raw);
+      const out = input ? await hooks.handle(input) : null;
+      return toAgentOutput("grok", raw, out);
+    };
+    expect(
+      await send({ hookEventName: "SessionStart", sessionId: "gk", workspaceRoot: "/repo/app" }),
+    ).toEqual({});
+    await send({
+      hook_event_name: "UserPromptSubmit",
+      session_id: "gk",
+      prompt: "Speed up the build",
+    });
+    await send({
+      hookEventName: "PostToolUse",
+      sessionId: "gk",
+      toolName: "Bash",
+      toolInput: { command: "pnpm build" },
+    });
+    const task = store.live().projects[0]?.tasks[0];
+    expect(task).toMatchObject({ agent: "grok", name: "Speed up the build", step: "$ pnpm build" });
+
+    store.addReply({ taskId: task?.id as string, from: "you", text: "Try esbuild" });
+    expect(
+      await send({
+        hookEventName: "Stop",
+        sessionId: "gk",
+        lastAssistantMessage: "Build is 2x faster.",
+      }),
+    ).toEqual({});
+    expect(store.pendingReplies(task?.id as string)).toHaveLength(1);
+    expect(store.feed().posts[0]).toMatchObject({
+      kind: "done",
+      agent: "grok",
+      text: "Build is 2x faster.",
+    });
+  });
+
+  it("files `zolt post` and `zolt inbox` under the running session in that folder", async () => {
+    const deps = setup();
+    const s = await listen(deps);
+    try {
+      await api(s.base, "/hook", {
+        agent: "codex",
+        hook_event_name: "SessionStart",
+        session_id: "cx9",
+        cwd: "/repo/app",
+      });
+      const post = (await (
+        await api(s.base, "/posts", { text: "Halfway there", cwd: "/repo/app/web" })
+      ).json()) as { taskId: string; agent: string; sessionId: string };
+      expect(post).toMatchObject({ agent: "codex", sessionId: "cx9" });
+      expect(post.taskId).toBe(deps.store.session("cx9")?.taskId);
+      deps.store.addReply({ taskId: post.taskId, from: "you", text: "Nice" });
+      const inbox = (await (await api(s.base, "/inbox?cwd=%2Frepo%2Fapp")).json()) as {
+        replies: { text: string }[];
+      };
+      expect(inbox.replies.map((r) => r.text)).toEqual(["Nice"]);
+      const other = (await (
+        await api(s.base, "/posts", { text: "Elsewhere", cwd: "/repo/application" })
+      ).json()) as { taskId: string };
+      expect(other.taskId).not.toBe(post.taskId);
+    } finally {
+      s.server.close();
+    }
   });
 });

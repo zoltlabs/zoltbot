@@ -2,7 +2,8 @@ import { timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { extname, join, normalize } from "node:path";
-import type { AgentKind, HookInput, Option, PostKind, Settings } from "../types.js";
+import type { AgentKind, Option, PostKind, Settings } from "../types.js";
+import { toAgentOutput, toHookInput } from "./agents.js";
 import type { Hooks } from "./hooks.js";
 import type { Runner } from "./runner.js";
 import { dayKey, type Store } from "./store.js";
@@ -30,7 +31,7 @@ export class HttpError extends Error {
 }
 
 const POST_KINDS: PostKind[] = ["update", "question", "blocked", "done"];
-const AGENTS: AgentKind[] = ["claude", "codex", "cursor", "sched", "other"];
+const AGENTS: AgentKind[] = ["claude", "codex", "cursor", "grok", "antigravity", "sched", "other"];
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -130,6 +131,9 @@ export function createApp(deps: AppDeps) {
     const sessionId = optText(body.session);
     const session = sessionId ? store.session(sessionId) : undefined;
     if (session) return session.taskId;
+    const cwd = optText(body.cwd);
+    const nearby = !sessionId && cwd ? store.runningSessionIn(cwd) : undefined;
+    if (nearby) return nearby.taskId;
     const agent = AGENTS.includes(body.agent as AgentKind) ? (body.agent as AgentKind) : "other";
     const task = await zolt.newTask({
       cwd: optText(body.cwd) ?? null,
@@ -186,21 +190,29 @@ export function createApp(deps: AppDeps) {
     switch (route) {
       // ----- agents -----
       case "POST /hook": {
-        const out = await hooks.handle(body as unknown as HookInput);
-        return send(res, 200, out ?? {});
+        const agent = AGENTS.includes(body.agent as AgentKind)
+          ? (body.agent as AgentKind)
+          : "claude";
+        const input = toHookInput(agent, body);
+        const out = input ? await hooks.handle(input) : null;
+        return send(res, 200, toAgentOutput(agent, body, out));
       }
       case "POST /posts": {
         const taskId = await resolveTask(body);
         const kind = POST_KINDS.includes(body.kind as PostKind)
           ? (body.kind as PostKind)
           : "update";
-        const session = optText(body.session);
+        const named = optText(body.session);
+        const cwd = optText(body.cwd);
+        const session =
+          (named && store.session(named)) ||
+          (!named && cwd ? store.runningSessionIn(cwd) : undefined);
         const agent =
-          (session && store.session(session)?.agent) ||
+          session?.agent ??
           (AGENTS.includes(body.agent as AgentKind) ? (body.agent as AgentKind) : "claude");
         const post = store.addPost({
           taskId,
-          sessionId: session && store.session(session) ? session : null,
+          sessionId: session && session.taskId === taskId ? session.id : null,
           agent,
           kind,
           text: text(body.text, "text", 4000),
@@ -247,8 +259,14 @@ export function createApp(deps: AppDeps) {
       }
       case "GET /inbox": {
         const session = url.searchParams.get("session");
+        const cwd = url.searchParams.get("cwd");
         const taskId =
-          url.searchParams.get("task") ?? (session ? store.session(session)?.taskId : undefined);
+          url.searchParams.get("task") ??
+          (session
+            ? store.session(session)?.taskId
+            : cwd
+              ? store.runningSessionIn(cwd)?.taskId
+              : undefined);
         if (!taskId) return send(res, 200, { replies: [] });
         const pending = store.pendingReplies(taskId);
         store.markSeen(pending.map((r) => r.id));

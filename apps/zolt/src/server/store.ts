@@ -336,6 +336,21 @@ export class Store {
     return r ? toSession(r) : undefined;
   }
 
+  /**
+   * The latest running session in this folder or one above it. Agents other than
+   * Claude Code don't tell `zolt` their session, so their posts find it this way.
+   */
+  runningSessionIn(cwd: string): Session | undefined {
+    const r = this.get(
+      `SELECT * FROM sessions WHERE status = 'running' AND cwd IS NOT NULL
+         AND (? = cwd OR substr(?, 1, length(cwd) + 1) = cwd || '/')
+       ORDER BY last_at DESC LIMIT 1`,
+      cwd,
+      cwd,
+    );
+    return r ? toSession(r) : undefined;
+  }
+
   sessionsFor(taskId: string): Session[] {
     return this.all("SELECT * FROM sessions WHERE task_id = ? ORDER BY started_at", taskId).map(
       toSession,

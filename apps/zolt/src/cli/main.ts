@@ -1,19 +1,11 @@
 // `zolt`: run the server, post from an agent, and relay Claude Code hooks.
 
-import { appendFileSync, copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { appDir, readToken, serverUrl } from "../config.js";
-
-const HOOK_EVENTS = [
-  "SessionStart",
-  "UserPromptSubmit",
-  "PostToolUse",
-  "Notification",
-  "Stop",
-  "SessionEnd",
-] as const;
+import { agentCommand, install, isInstalled, SETUPS } from "../connect.js";
+import { eventName, HOOK_AGENTS, type HookAgent, offlineOutput } from "../server/agents.js";
 
 const HELP = `Usage: zolt <command>
 
@@ -24,9 +16,11 @@ const HELP = `Usage: zolt <command>
   ask <question> --option A --option B [--timeout 600]
                                Post a question and print the answer
   inbox                        Print new replies for this session
-  connect [--install]          Show, or add, the Claude Code hooks
+  connect [--install] [--agent claude|codex|cursor|grok|antigravity]
+                               Show, or add, an agent's hooks (Claude Code by default)
   status                       Check that the server is running
-  hook [--agent claude]        Relay a hook event (Claude Code runs this)
+  hook [--agent claude] [--event Name]
+                               Relay a hook event (the agent runs this)
 `;
 
 async function call(
@@ -63,7 +57,7 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function hook(agent: string): Promise<void> {
+async function hook(agent: string, event: string | undefined): Promise<void> {
   // Zolt's own hidden runs must not show up in the feed.
   if (process.env.ZOLT_DISABLE) return;
   const raw = await readStdin();
@@ -73,7 +67,19 @@ async function hook(agent: string): Promise<void> {
   } catch {
     return;
   }
-  if (input.hook_event_name === "SessionStart" && process.env.CLAUDE_ENV_FILE && input.session_id) {
+  if (event && !eventName(input)) input.hook_event_name = event;
+  // Grok Build also runs Claude Code's and Cursor's hooks. With its own Zoltbot hook
+  // installed, those copies stay quiet so each event posts once, tagged Grok.
+  if (agent !== "grok" && process.env.GROK_SESSION_ID && isInstalled("grok")) {
+    process.stdout.write(offlineOutput(agent, input));
+    return;
+  }
+  if (
+    agent === "claude" &&
+    input.hook_event_name === "SessionStart" &&
+    process.env.CLAUDE_ENV_FILE &&
+    input.session_id
+  ) {
     try {
       appendFileSync(
         process.env.CLAUDE_ENV_FILE,
@@ -90,50 +96,54 @@ async function hook(agent: string): Promise<void> {
   try {
     const out = await call("/hook", { body, timeoutMs: 4000 });
     if (Object.keys(out).length) process.stdout.write(JSON.stringify(out));
+    else process.stdout.write(offlineOutput(agent, input));
   } catch {
     // Never hold up the agent because Zoltbot is off.
+    process.stdout.write(offlineOutput(agent, input));
   }
 }
 
-export function hookCommand(): string {
-  return `${join(appDir(), "bin", "zolt.mjs")} hook`;
+const NAMES: Record<HookAgent, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+  cursor: "Cursor",
+  grok: "Grok Build",
+  antigravity: "Antigravity",
+};
+
+const AFTER: Record<HookAgent, string> = {
+  claude: "New Claude Code sessions will post to the feed.",
+  codex:
+    "New Codex sessions will post to the feed. Codex asks you to review new hooks once; open /hooks in Codex if it doesn’t.",
+  cursor: "New Cursor agent chats and cursor-agent runs will post to the feed.",
+  grok: "New Grok Build sessions will post to the feed. Read replies from the feed with `zolt inbox`.",
+  antigravity: "New Antigravity conversations will post to the feed.",
+};
+
+function zoltBin(): string {
+  return join(appDir(), "bin", "zolt.mjs");
 }
 
-type HookEntry = { matcher?: string; hooks: { type: string; command: string; timeout?: number }[] };
-
-export function withHooks(
-  settings: Record<string, unknown>,
-  command: string,
-): Record<string, unknown> {
-  const hooks = { ...((settings.hooks as Record<string, HookEntry[]>) ?? {}) };
-  for (const event of HOOK_EVENTS) {
-    const list = [...(hooks[event] ?? [])].filter(
-      (e) => !e.hooks?.some((h) => /zolt(\.mjs)? hook/.test(h.command)),
+function connect(doInstall: boolean, name: string): void {
+  if (!HOOK_AGENTS.includes(name as HookAgent)) {
+    throw new Error(
+      `Zoltbot can add hooks for ${HOOK_AGENTS.join(", ")}. For other agents, see apps/zolt/docs/agents.md.`,
     );
-    list.push({
-      ...(event === "PostToolUse" ? { matcher: "*" } : {}),
-      hooks: [{ type: "command", command, timeout: 10 }],
-    });
-    hooks[event] = list;
   }
-  return { ...settings, hooks };
-}
-
-function connect(install: boolean): void {
-  const command = hookCommand();
-  const file = join(homedir(), ".claude", "settings.json");
-  if (!install) {
-    console.log("Add these hooks to ~/.claude/settings.json, or run `zolt connect --install`:\n");
-    console.log(JSON.stringify(withHooks({}, command), null, 2));
+  const agent = name as HookAgent;
+  const setup = SETUPS[agent];
+  if (!doInstall) {
+    console.log(
+      `Add these hooks to ~/${setup.file}, or run \`zolt connect --install --agent ${agent}\`:\n`,
+    );
+    console.log(JSON.stringify(setup.merge({}, agentCommand(zoltBin(), agent)), null, 2));
     return;
   }
-  const current = existsSync(file)
-    ? (JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>)
-    : {};
-  if (existsSync(file)) copyFileSync(file, `${file}.before-zoltbot`);
-  writeFileSync(file, `${JSON.stringify(withHooks(current, command), null, 2)}\n`);
-  console.log(`Added Zoltbot hooks to ${file}. The old file is at ${file}.before-zoltbot.`);
-  console.log("New Claude Code sessions will post to the feed.");
+  const { file, backup } = install(agent, zoltBin());
+  console.log(
+    `Added Zoltbot hooks for ${NAMES[agent]} to ${file}.${backup ? ` The old file is at ${backup}.` : ""}`,
+  );
+  console.log(AFTER[agent]);
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -151,6 +161,7 @@ export async function main(argv: string[]): Promise<number> {
       timeout: { type: "string" },
       install: { type: "boolean" },
       agent: { type: "string" },
+      event: { type: "string" },
     },
   });
   const message = positionals.join(" ").trim();
@@ -165,7 +176,7 @@ export async function main(argv: string[]): Promise<number> {
       return -1;
     }
     case "hook":
-      await hook(values.agent ?? "claude");
+      await hook(values.agent ?? "claude", values.event);
       return 0;
     case "post": {
       if (!message) throw new Error('Write the update: zolt post "what changed"');
@@ -196,7 +207,11 @@ export async function main(argv: string[]): Promise<number> {
     }
     case "inbox": {
       const ctx = context();
-      const q = ctx.session ? `session=${ctx.session}` : ctx.task ? `task=${ctx.task}` : "";
+      const q = ctx.session
+        ? `session=${ctx.session}`
+        : ctx.task
+          ? `task=${ctx.task}`
+          : `cwd=${encodeURIComponent(ctx.cwd)}`;
       const res = await call(`/inbox?${q}`);
       const replies = (res.replies as { text: string }[]) ?? [];
       console.log(
@@ -205,7 +220,7 @@ export async function main(argv: string[]): Promise<number> {
       return 0;
     }
     case "connect":
-      connect(Boolean(values.install));
+      connect(Boolean(values.install), values.agent ?? "claude");
       return 0;
     case "status":
       try {

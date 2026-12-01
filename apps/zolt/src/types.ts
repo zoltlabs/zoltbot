@@ -1,6 +1,15 @@
 // Shapes shared by the server, the `zolt` command and the web app.
 
-export type AgentKind = "claude" | "codex" | "cursor" | "zolt" | "sched" | "you" | "other";
+export type AgentKind =
+  | "claude"
+  | "codex"
+  | "cursor"
+  | "grok"
+  | "antigravity"
+  | "zolt"
+  | "sched"
+  | "you"
+  | "other";
 
 export type PostKind = "update" | "question" | "blocked" | "done" | "proposal" | "you";
 
@@ -174,7 +183,10 @@ export interface ServerEvent {
   at: number;
 }
 
-/** Body of POST /api/hook. Mirrors what Claude Code sends a command hook. */
+/**
+ * Body of POST /api/hook, as Claude Code sends a command hook. Other agents' payloads
+ * are translated into this shape first (see server/agents.ts).
+ */
 export interface HookInput {
   hook_event_name: string;
   session_id: string;
@@ -187,6 +199,8 @@ export interface HookInput {
   source?: string;
   stop_hook_active?: boolean;
   last_assistant_message?: string;
+  /** False when the agent can't take replies from a hook; they wait for `zolt inbox`. */
+  hand_replies?: boolean;
   /** Added by `zolt hook`: the env says the runner started this session. */
   zolt_runner?: boolean;
   zolt_task?: string;
