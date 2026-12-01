@@ -1,6 +1,8 @@
 import { type FormEvent, useState } from "react";
+import antigravitySvg from "../../../packages/tokens/logos/antigravity.svg?raw";
 import claudeSvg from "../../../packages/tokens/logos/claude.svg?raw";
 import cursorSvg from "../../../packages/tokens/logos/cursor.svg?raw";
+import grokSvg from "../../../packages/tokens/logos/grok.svg?raw";
 import openaiSvg from "../../../packages/tokens/logos/openai.svg?raw";
 import type { AgentKind, FeedPost, PostKind, TaskState } from "../src/types.js";
 import { api } from "./api.js";
@@ -9,6 +11,8 @@ export const AGENT_NAMES: Record<string, string> = {
   claude: "Claude Code",
   codex: "Codex",
   cursor: "Cursor",
+  grok: "Grok",
+  antigravity: "Antigravity",
   zolt: "Zolt",
   sched: "Scheduled",
   you: "You",
@@ -24,6 +28,8 @@ const LOOKS: Record<string, { bg: string; color: string; svg?: string; letter?: 
   claude: { bg: "#262019", color: "var(--zb-provider-claude)", svg: claudeSvg },
   codex: { bg: "#000", color: "#fff", svg: openaiSvg },
   cursor: { bg: "#18181b", color: "#fff", svg: cursorSvg },
+  grok: { bg: "#000", color: "#fff", svg: grokSvg },
+  antigravity: { bg: "#1f1f24", color: "#fff", svg: antigravitySvg },
   zolt: { bg: "var(--zb-accent)", color: "#fff", svg: BOLT },
   sched: { bg: "#1b7891", color: "#fff", svg: CLOCK },
   you: { bg: "#45454c", color: "#fff", letter: "Y" },

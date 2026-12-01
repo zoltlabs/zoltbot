@@ -3,5 +3,6 @@ Copyright 2026 Zolt Labs LLC
 
 This product bundles third-party assets. Their licenses sit next to them:
 
-- Agent logos from Lobe Icons (MIT): packages/tokens/logos/LICENSE-lobe-icons
+- Claude, OpenAI, Cursor, Grok and Antigravity logos from Lobe Icons (MIT):
+  packages/tokens/logos/LICENSE-lobe-icons
 - Geist and Geist Mono (SIL Open Font License 1.1): packages/tokens/fonts/OFL.txt

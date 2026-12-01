@@ -3,12 +3,31 @@ import type { Settings } from "../../src/types.js";
 import { api, useData } from "../api.js";
 import { Avatar } from "../components.js";
 
+type HookAgent = "claude" | "codex" | "cursor" | "grok" | "antigravity";
+
 interface ConnectInfo {
   url: string;
   zoltCommand: string;
-  hooksInstalled: boolean;
+  agents: Record<HookAgent, boolean>;
   settings: Settings;
 }
+
+/** Agents Zoltbot connects through their hooks, and what you need to know about each. */
+const HOOKED: { id: HookAgent; name: string; note?: string }[] = [
+  { id: "claude", name: "Claude Code" },
+  {
+    id: "codex",
+    name: "Codex",
+    note: "Codex asks you to review the new hooks once. If it doesn’t, open /hooks in Codex.",
+  },
+  { id: "cursor", name: "Cursor" },
+  {
+    id: "grok",
+    name: "Grok Build",
+    note: "Grok can’t take replies from a hook yet. They wait until it runs zolt inbox.",
+  },
+  { id: "antigravity", name: "Antigravity" },
+];
 
 function Code({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -69,30 +88,34 @@ export function Connect() {
       {fail && <p className="error">{fail}</p>}
 
       <section style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        <h2>Claude Code</h2>
+        <h2>Coding agents</h2>
         <div className="card-list">
-          <div className="item">
-            <Avatar agent="claude" size={32} />
-            <div className="grow">
-              <b style={{ fontWeight: 600 }}>Claude Code on this Mac</b>
-              <div className="small muted">
-                SessionStart, prompt, tool, Notification and Stop hooks
+          {HOOKED.map((a) => {
+            const on = data.agents[a.id];
+            return (
+              <div className="item" key={a.id}>
+                <Avatar agent={a.id} size={32} />
+                <div className="grow">
+                  <b style={{ fontWeight: 600 }}>{a.name}</b>
+                  {a.note && <div className="small muted">{a.note}</div>}
+                </div>
+                <Status on={on} label={on ? "Posting" : "Not connected"} />
+                {!on && (
+                  <div style={{ flexBasis: "100%", minWidth: 0 }}>
+                    <Code
+                      text={`${zolt} connect --install${a.id === "claude" ? "" : ` --agent ${a.id}`}`}
+                    />
+                  </div>
+                )}
               </div>
-            </div>
-            <Status
-              on={data.hooksInstalled}
-              label={data.hooksInstalled ? "Posting" : "Not connected"}
-            />
-          </div>
+            );
+          })}
         </div>
-        {!data.hooksInstalled && (
-          <>
-            <p className="small muted" style={{ margin: 0 }}>
-              Run this once. It adds Zoltbot’s hooks to ~/.claude/settings.json and keeps a copy of
-              the old file.
-            </p>
-            <Code text={`${zolt} connect --install`} />
-          </>
+        {HOOKED.some((a) => !data.agents[a.id]) && (
+          <p className="small muted" style={{ margin: 0 }}>
+            Run each command once. It adds hooks to that agent’s settings and keeps a copy of the
+            old file.
+          </p>
         )}
         <p className="small muted" style={{ margin: 0 }}>
           Agents post with <span className="mono">zolt post "…"</span> and ask with{" "}
