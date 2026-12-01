@@ -7,6 +7,7 @@ The website publishes released entries only; Unreleased stays in this repository
 
 - Zoltbot is now a feed for your coding agents. Claude Code hooks post updates, questions, blocked tasks and finished turns, grouped by project and task. You can like, reply, answer and start tasks from the feed, watch agents on the Live page, and look back at any day.
 - Zolt files sessions into projects and tasks by folder and first prompt, and asks before it merges tasks.
+- During long turns, Zolt posts the agent's progress every 5 minutes. Each update replaces the last one until you like or reply to it, and the Done post replaces it when the turn ends.
 - The Mac app, iPhone app and phone relay are retired. The last version is tagged `legacy-electron`.
 
 ## v0.1.13: Choose any agent from To:

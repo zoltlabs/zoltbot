@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS posts (
   link TEXT,
   proposal TEXT,
   liked INTEGER NOT NULL DEFAULT 0,
+  auto INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS replies (
@@ -88,5 +89,14 @@ export function openDb(path: string): Db {
   const db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
   db.exec(SCHEMA);
+  migrate(db);
   return db;
+}
+
+/** Adds columns that databases made by earlier builds lack. */
+function migrate(db: Db): void {
+  const cols = db.prepare("PRAGMA table_info(posts)").all() as { name: string }[];
+  if (!cols.some((c) => c.name === "auto")) {
+    db.exec("ALTER TABLE posts ADD COLUMN auto INTEGER NOT NULL DEFAULT 0");
+  }
 }

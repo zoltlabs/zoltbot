@@ -42,6 +42,8 @@ export interface Post {
   link: string | null;
   proposal: Proposal | null;
   liked: boolean;
+  /** Written by Zolt from the agent's recent work, not by the agent. */
+  auto: boolean;
   createdAt: number;
   replies: Reply[];
 }
@@ -155,6 +157,8 @@ export interface Settings {
   openInApp: boolean;
   /** Let Zolt name tasks and suggest merges with a model. */
   zoltModel: boolean;
+  /** Let Zolt post what an agent is doing during long turns. */
+  progressPosts: boolean;
   /** Permission mode for tasks the runner starts. */
   permissionMode: "default" | "acceptEdits" | "plan";
 }

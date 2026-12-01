@@ -223,7 +223,13 @@ export function Post({ post, showTask = true }: { post: FeedPost; showTask?: boo
               · {post.projectName}
             </span>
           )}
-          {kindLabel && <span className={`kind k-${post.kind}`}>{kindLabel}</span>}
+          {post.auto ? (
+            <span className="kind k-progress" title={`Zolt wrote this from ${name}’s recent steps`}>
+              Progress
+            </span>
+          ) : (
+            kindLabel && <span className={`kind k-${post.kind}`}>{kindLabel}</span>
+          )}
           <time
             className="time"
             dateTime={new Date(post.createdAt).toISOString()}

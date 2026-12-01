@@ -226,6 +226,21 @@ export function Connect() {
               </span>
             </label>
           </div>
+          <div className="item">
+            <label className="radio grow" style={{ alignItems: "center" }}>
+              <input
+                type="checkbox"
+                checked={s.progressPosts}
+                onChange={(e) => void set({ progressPosts: e.target.checked })}
+              />
+              <span>
+                <b style={{ fontWeight: 600 }}>Post progress during long turns</b>
+                <span className="small muted" style={{ display: "block" }}>
+                  After 5 minutes of work with no post, Zolt posts what the agent has done.
+                </span>
+              </span>
+            </label>
+          </div>
         </div>
       </section>
     </main>

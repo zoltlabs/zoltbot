@@ -3,13 +3,14 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { withHooks } from "../cli/main.js";
 import { createApp } from "./api.js";
 import { openDb } from "./db.js";
 import { describeTool, doneText, Hooks } from "./hooks.js";
 import { Runner } from "./runner.js";
 import { dayKey, Store } from "./store.js";
-import { projectName, taskName, Zolt } from "./zolt.js";
+import { PROGRESS_AFTER_MS, progressText, projectName, taskName, Zolt } from "./zolt.js";
 
 const TOKEN = "test-token";
 
@@ -217,6 +218,140 @@ describe("zolt", () => {
     expect(day.counts).toEqual({ tasks: 1, done: 1, working: 0, needs: 0 });
     expect(day.projects[0]?.tasks[0]?.outcome).toBe("Shipped.");
     expect(day.summary).toBe("1 task across 1 project. 1 done.");
+  });
+});
+
+describe("progress posts", () => {
+  function clocked(ask: ((p: string) => Promise<string>) | null = null) {
+    const clock = { now: 1_000_000 };
+    const store = new Store(openDb(":memory:"), () => clock.now);
+    const zolt = new Zolt(store, ask, async () => "/repo/app");
+    const hooks = new Hooks(store, zolt);
+    const flush = () => new Promise((r) => setTimeout(r, 0));
+    const step = async (file: string) => {
+      clock.now += 1000;
+      await hooks.handle({
+        hook_event_name: "PostToolUse",
+        session_id: "s1",
+        tool_name: "Edit",
+        tool_input: { file_path: `/repo/app/${file}` },
+      });
+      await flush();
+    };
+    const prompt = async () => {
+      await hooks.handle({
+        hook_event_name: "UserPromptSubmit",
+        session_id: "s1",
+        cwd: "/repo/app",
+        prompt: "Build the streak screen",
+      });
+    };
+    const posts = () => store.feed({}).posts;
+    return { clock, store, hooks, step, prompt, posts, flush };
+  }
+
+  it("waits for 5 minutes and 5 steps, then posts", async () => {
+    const t = clocked();
+    await t.prompt();
+    for (const f of ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts"]) await t.step(f);
+    expect(t.posts()).toHaveLength(0);
+    t.clock.now += PROGRESS_AFTER_MS;
+    await t.step("g.ts");
+    const [post] = t.posts();
+    expect(post?.auto).toBe(true);
+    expect(post?.kind).toBe("update");
+    expect(post?.agent).toBe("claude");
+    expect(post?.text).toBe("In the last 5 min: edited a.ts, b.ts, c.ts and 4 more files.");
+  });
+
+  it("needs 5 steps even after 5 minutes", async () => {
+    const t = clocked();
+    await t.prompt();
+    t.clock.now += PROGRESS_AFTER_MS;
+    for (const f of ["a.ts", "b.ts", "c.ts", "d.ts"]) await t.step(f);
+    expect(t.posts()).toHaveLength(0);
+  });
+
+  it("replaces its last update unless you touched it", async () => {
+    const t = clocked();
+    await t.prompt();
+    t.clock.now += PROGRESS_AFTER_MS;
+    for (const f of ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"]) await t.step(f);
+    const first = t.posts()[0];
+    t.clock.now += PROGRESS_AFTER_MS;
+    for (const f of ["h.ts", "i.ts", "j.ts", "k.ts", "l.ts"]) await t.step(f);
+    expect(t.posts()).toHaveLength(1);
+    expect(t.posts()[0]?.id).toBe(first?.id);
+    expect(t.posts()[0]?.text).toContain("h.ts");
+
+    t.store.like(first?.id ?? "", true);
+    t.clock.now += PROGRESS_AFTER_MS;
+    for (const f of ["m.ts", "n.ts", "o.ts", "p.ts", "q.ts"]) await t.step(f);
+    expect(t.posts()).toHaveLength(2);
+    expect(t.posts().find((p) => p.id === first?.id)?.liked).toBe(true);
+  });
+
+  it("turns the untouched update into the Done post", async () => {
+    const t = clocked();
+    await t.prompt();
+    t.clock.now += PROGRESS_AFTER_MS;
+    for (const f of ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"]) await t.step(f);
+    await t.hooks.handle({
+      hook_event_name: "Stop",
+      session_id: "s1",
+      last_assistant_message: "The streak screen is done.",
+    });
+    const posts = t.posts();
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.kind).toBe("done");
+    expect(posts[0]?.auto).toBe(false);
+    expect(posts[0]?.text).toBe("The streak screen is done.");
+  });
+
+  it("posts nothing when the setting is off", async () => {
+    const t = clocked();
+    t.store.setSettings({ progressPosts: false });
+    await t.prompt();
+    t.clock.now += PROGRESS_AFTER_MS;
+    for (const f of ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts", "f.ts"]) await t.step(f);
+    expect(t.posts()).toHaveLength(0);
+  });
+
+  it("asks the model when it is on", async () => {
+    const asked: string[] = [];
+    const t = clocked(async (p) => {
+      asked.push(p);
+      return p.includes("partway") ? "Built the streak screen and its tests." : "{}";
+    });
+    await t.prompt();
+    t.clock.now += PROGRESS_AFTER_MS;
+    for (const f of ["a.ts", "b.ts", "c.ts", "d.ts", "e.ts"]) await t.step(f);
+    await t.flush();
+    expect(asked.some((p) => p.includes("- Editing e.ts"))).toBe(true);
+    expect(t.posts()[0]?.text).toBe("Built the streak screen and its tests.");
+  });
+
+  it("describes commands and reads without the model", () => {
+    expect(progressText(["$ pnpm test", "$ pnpm build", "$ pnpm lint", "Editing x.ts"], 7)).toBe(
+      "In the last 7 min: edited x.ts; ran pnpm test, pnpm build and 1 more command.",
+    );
+    expect(progressText(["Reading a.ts", "Reading b.ts"], 0)).toBe(
+      "In the last 1 min: read a.ts and b.ts.",
+    );
+  });
+
+  it("adds the auto column to an older database", () => {
+    const dir = mkdtempSync(join(tmpdir(), "zolt-db-"));
+    const path = join(dir, "zolt.db");
+    const old = new DatabaseSync(path);
+    old.exec(
+      "CREATE TABLE posts (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, session_id TEXT, agent TEXT NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL, options TEXT NOT NULL DEFAULT '[]', answer TEXT, link TEXT, proposal TEXT, liked INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)",
+    );
+    old.close();
+    const db = openDb(path);
+    const cols = db.prepare("PRAGMA table_info(posts)").all() as { name: string }[];
+    expect(cols.map((c) => c.name)).toContain("auto");
+    db.close();
   });
 });
 

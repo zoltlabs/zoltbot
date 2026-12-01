@@ -481,7 +481,8 @@ a.where:hover {
   color: var(--zb-ok);
   background: var(--zb-ok-soft);
 }
-.k-you {
+.k-you,
+.k-progress {
   color: var(--zb-text-secondary);
   background: var(--zb-bg-active);
 }

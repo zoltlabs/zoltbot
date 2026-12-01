@@ -30,6 +30,7 @@ const BAR_MINUTES = 20;
 export const DEFAULT_SETTINGS: Settings = {
   openInApp: true,
   zoltModel: true,
+  progressPosts: true,
   permissionMode: "acceptEdits",
 };
 
@@ -128,6 +129,7 @@ export interface NewPost {
   options?: Option[];
   link?: string | null;
   proposal?: Proposal | null;
+  auto?: boolean;
 }
 
 export class Store {
@@ -392,8 +394,8 @@ export class Store {
   addPost(input: NewPost): Post {
     const id = newId();
     this.run(
-      `INSERT INTO posts (id, task_id, session_id, agent, kind, text, options, link, proposal, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO posts (id, task_id, session_id, agent, kind, text, options, link, proposal, auto, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id,
       input.taskId,
       input.sessionId ?? null,
@@ -403,6 +405,7 @@ export class Store {
       JSON.stringify(input.options ?? []),
       input.link ?? null,
       input.proposal ? JSON.stringify(input.proposal) : null,
+      input.auto ? 1 : 0,
       this.now(),
     );
     this.touchTask(input.taskId);
@@ -415,31 +418,77 @@ export class Store {
     return post;
   }
 
-  /** Replaces the text of the task's latest post when it is an untouched Done post. */
-  addOrRefreshDone(input: NewPost): Post {
+  /** The task's latest post when nobody has liked or replied to it. */
+  private untouchedLast(taskId: string): Row | undefined {
     const last = this.get(
       "SELECT * FROM posts WHERE task_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1",
-      input.taskId,
+      taskId,
     );
-    if (last && str(last.kind) === "done" && num(last.liked) === 0) {
-      const replies = num(
-        this.get("SELECT COUNT(*) AS n FROM replies WHERE post_id = ?", str(last.id))?.n,
-      );
-      if (replies === 0) {
-        this.run(
-          "UPDATE posts SET text = ?, created_at = ?, session_id = COALESCE(?, session_id) WHERE id = ?",
-          input.text,
-          this.now(),
-          input.sessionId ?? null,
-          str(last.id),
-        );
-        this.touchTask(input.taskId);
-        this.changed();
-        const post = this.post(str(last.id));
-        if (post) return post;
-      }
+    if (!last || num(last.liked) !== 0) return undefined;
+    const replies = num(
+      this.get("SELECT COUNT(*) AS n FROM replies WHERE post_id = ?", str(last.id))?.n,
+    );
+    return replies === 0 ? last : undefined;
+  }
+
+  private rewrite(id: string, input: NewPost): Post | undefined {
+    this.run(
+      "UPDATE posts SET kind = ?, text = ?, auto = ?, created_at = ?, session_id = COALESCE(?, session_id) WHERE id = ?",
+      input.kind,
+      input.text,
+      input.auto ? 1 : 0,
+      this.now(),
+      input.sessionId ?? null,
+      id,
+    );
+    this.touchTask(input.taskId);
+    this.changed();
+    return this.post(id);
+  }
+
+  /**
+   * Posts a Done message. It replaces the task's latest post when that post is an
+   * untouched Done post or an untouched progress update, so a task keeps one card.
+   */
+  addOrRefreshDone(input: NewPost): Post {
+    const last = this.untouchedLast(input.taskId);
+    if (last && (str(last.kind) === "done" || num(last.auto) === 1)) {
+      const post = this.rewrite(str(last.id), input);
+      if (post) return post;
     }
     return this.addPost(input);
+  }
+
+  /** Posts a progress update, replacing the task's previous one if nobody touched it. */
+  addOrRefreshProgress(input: Omit<NewPost, "kind" | "auto">): Post {
+    const post = { ...input, kind: "update" as const, auto: true };
+    const last = this.untouchedLast(input.taskId);
+    if (last && num(last.auto) === 1 && str(last.kind) === "update") {
+      const out = this.rewrite(str(last.id), post);
+      if (out) return out;
+    }
+    return this.addPost(post);
+  }
+
+  /** When the task last got a post or a prompt, whichever is later. */
+  lastNews(taskId: string): number {
+    const post = num(
+      this.get("SELECT MAX(created_at) AS at FROM posts WHERE task_id = ?", taskId)?.at,
+    );
+    const prompt = num(
+      this.get("SELECT MAX(at) AS at FROM activity WHERE task_id = ? AND step = 'Thinking'", taskId)
+        ?.at,
+    );
+    return Math.max(post, prompt);
+  }
+
+  /** Steps recorded for a task since a time, oldest first. */
+  stepsSince(taskId: string, since: number): { step: string; at: number }[] {
+    return this.all(
+      "SELECT step, at FROM activity WHERE task_id = ? AND at > ? ORDER BY at, rowid",
+      taskId,
+      since,
+    ).map((r) => ({ step: str(r.step), at: num(r.at) }));
   }
 
   private toPost(r: Row): Post {
@@ -456,6 +505,7 @@ export class Store {
       link: strOrNull(r.link),
       proposal: r.proposal ? (JSON.parse(str(r.proposal)) as Proposal) : null,
       liked: num(r.liked) === 1,
+      auto: num(r.auto) === 1,
       createdAt: num(r.created_at),
       replies: this.all("SELECT * FROM replies WHERE post_id = ? ORDER BY created_at", id).map(
         toReply,

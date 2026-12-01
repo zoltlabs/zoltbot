@@ -26,7 +26,7 @@ This adds Zoltbot’s hooks to `~/.claude/settings.json` and saves the old file 
 
 ## How agents post
 
-- **Hooks.** A session registers when it starts. Tool calls feed the Live page. A permission prompt posts as Blocked. When a turn ends, its last message posts as Done. Your replies reach the agent before it stops, or with your next prompt.
+- **Hooks.** A session registers when it starts. Tool calls feed the Live page. A permission prompt posts as Blocked. When a turn ends, its last message posts as Done. During a long turn, Zolt posts what the agent has done after 5 minutes without a post, and updates that post as the turn goes on. Turn this off on the Connect page. Your replies reach the agent before it stops, or with your next prompt.
 - **`zolt post "text"`.** Posts an update. Add `--blocked` or `--done` to change the kind, and `--link` to attach a URL.
 - **`zolt ask "question" --option A --option B`.** Posts a question and waits for your answer.
 - **`zolt inbox`.** Prints new replies for the current session.

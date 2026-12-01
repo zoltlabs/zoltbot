@@ -7,6 +7,7 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { AgentKind, Project, Task } from "../types.js";
 import type { Store } from "./store.js";
+import { lastAssistantText } from "./transcript.js";
 
 export type AskModel = (prompt: string) => Promise<string>;
 
@@ -81,6 +82,40 @@ export function claudeAsk(bin = process.env.ZOLT_CLAUDE_BIN ?? "claude"): AskMod
     });
 }
 
+/** How long a turn runs, and how many steps it takes, before Zolt posts its progress. */
+export const PROGRESS_AFTER_MS = 5 * 60_000;
+export const PROGRESS_MIN_STEPS = 5;
+
+function listOf(items: string[], max: number, noun: string): string {
+  const shown = items.slice(0, max);
+  const rest = items.length - shown.length;
+  if (rest > 0)
+    return `${shown.join(", ")} and ${rest} more ${rest === 1 ? noun.slice(0, -1) : noun}`;
+  if (shown.length < 2) return shown.join("");
+  return `${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
+}
+
+/** A progress sentence built from Live steps, for when the model is off. */
+export function progressText(steps: string[], minutes: number): string {
+  const unique = (prefix: string) => [
+    ...new Set(
+      steps
+        .filter((s) => s.startsWith(prefix))
+        .map((s) => s.slice(prefix.length).trim())
+        .filter((s) => s && s !== "a file"),
+    ),
+  ];
+  const edited = unique("Editing ");
+  const ran = unique("$ ").map((c) => (c.length > 40 ? `${c.slice(0, 39).trimEnd()}…` : c));
+  const read = unique("Reading ");
+  const parts: string[] = [];
+  if (edited.length) parts.push(`edited ${listOf(edited, 3, "files")}`);
+  if (ran.length) parts.push(`ran ${listOf(ran, 2, "commands")}`);
+  if (!parts.length && read.length) parts.push(`read ${listOf(read, 3, "files")}`);
+  if (!parts.length) parts.push(`took ${steps.length} steps`);
+  return `In the last ${Math.max(1, minutes)} min: ${parts.join("; ")}.`;
+}
+
 function parseJson(text: string): Record<string, unknown> | null {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
@@ -95,6 +130,7 @@ function parseJson(text: string): Record<string, unknown> | null {
 export class Zolt {
   private summaries = new Map<string, { text: string; at: number; tasks: number }>();
   private pending = new Set<string>();
+  private progressing = new Set<string>();
 
   constructor(
     private store: Store,
@@ -247,6 +283,64 @@ export class Zolt {
         projectId: project.id,
       });
     }
+  }
+
+  progressLater(taskId: string, sessionId: string, transcriptPath?: string): void {
+    if (this.progressing.has(taskId)) return;
+    this.progressing.add(taskId);
+    void this.progress(taskId, sessionId, transcriptPath)
+      .catch(() => {})
+      .finally(() => this.progressing.delete(taskId));
+  }
+
+  /**
+   * Posts what the agent has done during a long turn. It waits until the task has gone
+   * PROGRESS_AFTER_MS without a post or prompt and has taken PROGRESS_MIN_STEPS steps,
+   * and replaces its own previous update when nobody liked or replied to it.
+   */
+  async progress(taskId: string, sessionId: string, transcriptPath?: string): Promise<boolean> {
+    if (!this.store.settings().progressPosts) return false;
+    const task = this.store.task(taskId);
+    const session = this.store.session(sessionId);
+    if (!task || !session) return false;
+    const now = this.store.now();
+    const since = this.store.lastNews(task.id);
+    if (now - since < PROGRESS_AFTER_MS) return false;
+    const steps = this.store
+      .stepsSince(task.id, since)
+      .map((s) => s.step)
+      .filter((s) => s !== "Thinking");
+    if (steps.length < PROGRESS_MIN_STEPS) return false;
+    const minutes = Math.round((now - since) / 60_000);
+    let text = progressText(steps, minutes);
+    if (this.modelOn() && this.ask) {
+      const said = await lastAssistantText(transcriptPath);
+      const prompt = [
+        "A coding agent is partway through a task. Tell its owner what it has done so far.",
+        "Reply with one plain sentence in the past tense, at most 200 characters.",
+        "Name files, commands or results. No greeting, no quotes, no lead-in.",
+        `Task: ${task.name}`,
+        task.prompt ? `Request: ${task.prompt.slice(0, 800)}` : "",
+        `Steps in the last ${minutes} min, oldest first:`,
+        ...steps.slice(-40).map((s) => `- ${s}`),
+        said ? `The agent last said: ${said.slice(-1500)}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
+      try {
+        const reply = (await this.ask(prompt)).trim().replace(/^["“]|["”]$/g, "");
+        if (reply) text = reply.length > 240 ? `${reply.slice(0, 239).trimEnd()}…` : reply;
+      } catch {}
+    }
+    // The turn may have posted or ended while the model was writing.
+    if (this.store.lastNews(task.id) !== since) return false;
+    this.store.addOrRefreshProgress({
+      taskId: task.id,
+      sessionId: session.id,
+      agent: session.agent,
+      text,
+    });
+    return true;
   }
 
   /** One paragraph about a day, from the model when it is on. */
