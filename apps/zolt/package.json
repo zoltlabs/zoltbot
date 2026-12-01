@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "node bin/zolt.mjs serve --dev",
     "start": "node bin/zolt.mjs serve",
-    "build": "vite build && esbuild src/cli/main.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/cli.mjs",
+    "build": "vite build && rm -f dist/cli*.mjs && esbuild src/cli/main.ts --bundle --platform=node --format=esm --packages=external --splitting --outdir=dist --entry-names=cli --chunk-names=cli-[name]-[hash] --out-extension:.js=.mjs",
     "zolt": "node bin/zolt.mjs"
   },
   "dependencies": {
