@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -123,6 +123,43 @@ describe("hooks", () => {
     });
     expect(store.feed().posts.filter((p) => p.kind === "done")).toHaveLength(1);
     expect(store.feed().posts[0]?.text).toBe("Tests pass.");
+  });
+
+  it("names tasks from the session title, or its first prompt", async () => {
+    const { store, hooks } = setup();
+    const dir = mkdtempSync(join(tmpdir(), "zolt-names-"));
+    const line = (o: unknown) => `${JSON.stringify(o)}\n`;
+    const path = join(dir, "t.jsonl");
+    // A session that was already running: its first prompt is in the transcript.
+    writeFileSync(
+      path,
+      line({ type: "user", isMeta: true, message: { content: "<command-name>/init" } }) +
+        line({ type: "user", message: { content: "Build log for someone in the food log" } }) +
+        line({ type: "assistant", message: { content: "On it." } }),
+    );
+    await hooks.handle({
+      hook_event_name: "UserPromptSubmit",
+      session_id: "old",
+      cwd: "/repo/app",
+      transcript_path: path,
+      prompt: "it would be nice if:",
+    });
+    const id = store.session("old")?.taskId as string;
+    expect(store.task(id)?.name).toBe("Build log for someone in the food log");
+
+    // Claude Code's title wins once it exists, and follows a rename there.
+    appendFileSync(path, line({ type: "custom-title", customTitle: "Log for someone feature" }));
+    await hooks.handle({ hook_event_name: "Stop", session_id: "old", transcript_path: path });
+    expect(store.task(id)?.name).toBe("Log for someone feature");
+    appendFileSync(path, line({ type: "custom-title", customTitle: "Log for a friend" }));
+    await hooks.handle({ hook_event_name: "Stop", session_id: "old", transcript_path: path });
+    expect(store.task(id)?.name).toBe("Log for a friend");
+
+    // A name you give it in Zoltbot stays.
+    store.updateTask(id, { name: "Family logging" });
+    appendFileSync(path, line({ type: "custom-title", customTitle: "Something else" }));
+    await hooks.handle({ hook_event_name: "Stop", session_id: "old", transcript_path: path });
+    expect(store.task(id)?.name).toBe("Family logging");
   });
 
   it("hands your replies to the agent when it tries to stop", async () => {

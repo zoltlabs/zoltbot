@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import type { AgentKind, Project, Task } from "../types.js";
 import type { Store } from "./store.js";
-import { lastAssistantText } from "./transcript.js";
+import { lastAssistantText, sessionNames } from "./transcript.js";
 
 export type AskModel = (prompt: string) => Promise<string>;
 
@@ -187,6 +187,40 @@ export class Zolt {
     this.store.db.prepare("UPDATE tasks SET name = ? WHERE id = ?").run(taskName(prompt), task.id);
     this.store.changed();
     this.classifyLater(task.id);
+  }
+
+  private namesChecked = new Map<string, number>();
+
+  /**
+   * Names a task after its Claude Code session: the session's title when it has
+   * one, else the first prompt in the transcript. This covers sessions that were
+   * already running when the hooks were added. Reads the transcript at most once
+   * a minute per session unless `force` is set.
+   */
+  async nameFromSession(
+    taskId: string,
+    sessionId: string,
+    transcriptPath: string | undefined,
+    force = false,
+  ): Promise<void> {
+    if (!transcriptPath) return;
+    const last = this.namesChecked.get(sessionId) ?? 0;
+    if (!force && this.store.now() - last < 60_000) return;
+    this.namesChecked.set(sessionId, this.store.now());
+    const { title, firstPrompt } = await sessionNames(transcriptPath);
+    const task = this.store.task(taskId);
+    const session = this.store.session(sessionId);
+    if (!task || !session) return;
+    if (firstPrompt && !task.prompt) this.firstPrompt(task.id, firstPrompt);
+    if (!title || title === session.title) return;
+    this.store.setSessionTitle(session.id, title);
+    // A task with several sessions keeps its own name. A name you gave it in
+    // Zoltbot stays too, unless it is the session's previous title.
+    const alone = this.store.sessionsFor(task.id).length === 1;
+    const fresh = this.store.task(task.id);
+    if (!fresh || !alone) return;
+    if (this.store.isNamed(fresh.id) && fresh.name !== session.title) return;
+    this.store.updateTask(fresh.id, { name: title });
   }
 
   classifyLater(taskId: string): void {

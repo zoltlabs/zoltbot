@@ -88,11 +88,9 @@ export class Hooks {
       const t = this.store.task(input.zolt_task);
       if (t) return t;
     }
-    return this.zolt.newTask({
-      cwd: input.cwd ?? null,
-      agent: input.agent ?? "claude",
-      prompt: input.prompt ?? null,
-    });
+    // No prompt here: a session already under way names its task from its
+    // transcript, not from whatever prompt arrives first.
+    return this.zolt.newTask({ cwd: input.cwd ?? null, agent: input.agent ?? "claude" });
   }
 
   async handle(input: HookInput): Promise<HookOutput | null> {
@@ -107,7 +105,15 @@ export class Hooks {
       status: "running",
     });
 
-    switch (input.hook_event_name) {
+    const event = input.hook_event_name;
+    await this.zolt.nameFromSession(
+      task.id,
+      session.id,
+      input.transcript_path,
+      event === "SessionStart" || event === "UserPromptSubmit" || event === "Stop",
+    );
+
+    switch (event) {
       case "SessionStart":
         return {
           hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: AGENT_GUIDE },

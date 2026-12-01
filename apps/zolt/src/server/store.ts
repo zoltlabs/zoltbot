@@ -384,6 +384,11 @@ export class Store {
     return s;
   }
 
+  setSessionTitle(id: string, title: string): void {
+    this.run("UPDATE sessions SET title = ? WHERE id = ?", title, id);
+    this.changed();
+  }
+
   setSessionStatus(id: string, status: Session["status"]): void {
     this.run("UPDATE sessions SET status = ?, last_at = ? WHERE id = ?", status, this.now(), id);
     this.changed();
