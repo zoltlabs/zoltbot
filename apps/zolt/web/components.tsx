@@ -175,8 +175,8 @@ const OpenOut = () => (
   </svg>
 );
 
-const PROPOSAL_BUTTONS: Record<string, [string, string]> = {
-  merge: ["Merge", "Keep separate"],
+export const PROPOSAL_BUTTONS: Record<string, [string, string]> = {
+  merge: ["Combine", "Keep both"],
   project: ["Make it a project", "Not now"],
   area: ["File it", "Not now"],
 };

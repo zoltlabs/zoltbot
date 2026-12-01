@@ -200,6 +200,9 @@ describe("zolt", () => {
     expect(store.task(taskId)?.area).toBe("Marketing");
     const proposal = store.organize().proposals[0];
     expect(proposal?.proposal?.type).toBe("merge");
+    expect(proposal?.fromTaskName).toBe("Landing page reels");
+    const board = store.organize().projects.flatMap((p) => p.areas.flatMap((a) => a.tasks));
+    expect(board.map((t) => t.id)).toEqual(expect.arrayContaining([first.id, taskId]));
     zolt.decide(proposal?.id as string, true);
     expect(store.task(taskId)?.id).toBe(first.id);
     expect(store.sessionsFor(first.id).map((s) => s.id)).toContain("m");

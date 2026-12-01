@@ -860,7 +860,20 @@ export class Store {
 
   organize(): OrganizeView {
     const since = this.now() - 24 * 60 * MINUTE;
-    const tasks = this.openTasks().filter((t) => t.updatedAt >= since);
+    const proposals = this.decorate(
+      this.all(
+        `SELECT * FROM posts WHERE kind = 'proposal' AND json_extract(proposal, '$.decision') IS NULL
+         ORDER BY created_at DESC`,
+      ),
+    ).map((p) => ({
+      ...p,
+      fromTaskName: p.proposal?.fromTaskId
+        ? (this.task(p.proposal.fromTaskId)?.name ?? null)
+        : null,
+    }));
+    // Tasks a proposal is about stay on the board even when they are older than a day.
+    const asked = new Set(proposals.flatMap((p) => [p.taskId, p.proposal?.fromTaskId ?? ""]));
+    const tasks = this.openTasks().filter((t) => t.updatedAt >= since || asked.has(t.id));
     const projects = this.projects()
       .map((p) => {
         const own = tasks.filter((t) => t.projectId === p.id).map((t) => this.taskView(t));
@@ -878,12 +891,6 @@ export class Store {
         };
       })
       .filter((p) => p.areas.length > 0);
-    const proposals = this.decorate(
-      this.all(
-        `SELECT * FROM posts WHERE kind = 'proposal' AND json_extract(proposal, '$.decision') IS NULL
-         ORDER BY created_at DESC`,
-      ),
-    );
     return { projects, proposals, rules: this.rules() };
   }
 }

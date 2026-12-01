@@ -248,7 +248,7 @@ export class Zolt {
       taskId: into.id,
       agent: "zolt",
       kind: "proposal",
-      text: `“${from.name}” looks like more work on “${into.name}”. Merge them?`,
+      text: `“${from.name}” and “${into.name}” look like one task. Combine them?`,
       proposal: { type: "merge", fromTaskId: from.id, decision: null },
     });
   }

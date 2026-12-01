@@ -133,7 +133,8 @@ export interface OrganizeView {
     folder: string | null;
     areas: { area: string | null; tasks: { id: string; name: string; state: TaskState }[] }[];
   }[];
-  proposals: FeedPost[];
+  /** Open proposals. A merge carries the name of the task it would fold in. */
+  proposals: (FeedPost & { fromTaskName: string | null })[];
   rules: Rule[];
 }
 
