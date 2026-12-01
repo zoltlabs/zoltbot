@@ -56,8 +56,41 @@ export function describeTool(
   }
 }
 
+/** "last_name" or "lastName" as "Last name". */
+function keyLabel(key: string): string {
+  const words = key
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** A reply that is one JSON object, fenced or not, as "Key: value" lines. */
+export function jsonLines(message: string): string | null {
+  const body = message
+    .trim()
+    .replace(/^```[\w-]*\s*/, "")
+    .replace(/\s*```$/, "")
+    .trim();
+  if (!body.startsWith("{")) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(body);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const lines = Object.entries(value).map(
+    ([k, v]) => `${keyLabel(k)}: ${short(typeof v === "string" ? v : JSON.stringify(v), 240)}`,
+  );
+  return lines.length ? lines.slice(0, 8).join("\n") : null;
+}
+
 /** First paragraph of a final message, short enough for a post. */
 export function doneText(message: string): string {
+  const json = jsonLines(message);
+  if (json) return json;
   const para = message
     .split(/\n\s*\n/)
     .map((p) => p.trim())

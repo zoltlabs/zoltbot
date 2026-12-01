@@ -70,6 +70,10 @@ describe("naming", () => {
   it("keeps the first paragraph of a final message", () => {
     expect(doneText("## Done\n\nShipped the page.\n\nDetails…")).toBe("Done");
     expect(doneText("Shipped the hero.\n\n```diff\n```")).toBe("Shipped the hero.");
+    expect(doneText('```json { "choice": "pray", "said_aloud": "We go." } ```')).toBe(
+      "Choice: pray\nSaid aloud: We go.",
+    );
+    expect(doneText('{"choice": "pray", "tries": 2}')).toBe("Choice: pray\nTries: 2");
   });
 });
 
